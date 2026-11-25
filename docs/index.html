@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cleavage Autoencoder — Genome-Editing Off-Target Detection</title>
+<meta name="description" content="Unsupervised, signature-based detection of genome-editing off-targets, plus a portable FASTQ-to-BAM mapping pipeline for coding agents.">
+<style>
+:root{
+  --navy:#0B3D5C; --navy2:#11314a; --teal:#1C7293; --mint:#2EC4B6; --red:#E6194B;
+  --ink:#1A2733; --gray:#5B6B7A; --line:#DDE6EC; --card:#F4F7F9; --bg:#FFFFFF;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  line-height:1.6;-webkit-font-smoothing:antialiased}
+h1,h2,h3{font-family:Cambria,Georgia,"Times New Roman",serif;line-height:1.2;color:var(--navy)}
+a{color:var(--teal);text-decoration:none}
+a:hover{text-decoration:underline}
+code,pre{font-family:"SF Mono",Menlo,Consolas,"Courier New",monospace}
+.wrap{max-width:1020px;margin:0 auto;padding:0 16px}
+/* nav */
+nav{position:sticky;top:0;z-index:10;background:rgba(255,255,255,.92);backdrop-filter:blur(6px);border-bottom:1px solid var(--line)}
+nav .wrap{display:flex;align-items:center;gap:20px;height:56px}
+nav .brand{font-weight:700;color:var(--navy);font-family:Cambria,Georgia,serif}
+nav .links{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
+nav .links a{color:var(--ink);font-size:14px}
+/* hero */
+.hero{background:linear-gradient(160deg,#0B3D5C 0%,#11314a 70%);color:#fff;padding:72px 0 64px}
+.hero .wrap{max-width:900px}
+.kicker{color:var(--mint);font-weight:700;letter-spacing:.08em;font-size:13px;text-transform:uppercase}
+.hero h1{color:#fff;font-size:40px;margin:14px 0 10px}
+.hero p.lead{font-size:19px;color:#CBD9E4;max-width:720px}
+.btns{margin-top:26px;display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:12px 20px;border-radius:8px;font-weight:600;font-size:15px}
+.btn-primary{background:var(--mint);color:#06313a}
+.btn-ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.35)}
+.btn:hover{text-decoration:none;opacity:.94}
+/* sections */
+section{padding:56px 0;border-bottom:1px solid var(--line)}
+section h2{font-size:28px;margin:0 0 6px}
+section .sub{color:var(--gray);margin:0 0 28px;font-size:16px}
+.grid{display:grid;gap:18px}
+.grid.two{grid-template-columns:1fr 1fr}
+.grid.three{grid-template-columns:1fr 1fr 1fr}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:22px}
+.card h3{margin:0 0 8px;font-size:19px}
+.card p{margin:0;color:var(--ink);font-size:15px}
+.dot{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;margin-bottom:12px;font-family:Cambria,serif}
+pre{background:#0d2635;color:#e6eef4;padding:16px 18px;border-radius:10px;overflow:auto;font-size:13.5px;line-height:1.5}
+pre .c{color:#7fb0c6}
+.tag{display:inline-block;background:#e7f1f5;color:var(--teal);border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:600;margin:0 6px 6px 0}
+ul.clean{padding-left:20px;margin:10px 0}
+ul.clean li{margin:6px 0}
+.pipe{width:100%;height:auto;max-width:960px;margin:8px auto 0;display:block}
+footer{padding:40px 0;color:var(--gray);font-size:14px}
+footer .wrap{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px}
+@media(max-width:760px){
+  .grid.two,.grid.three{grid-template-columns:1fr}
+  .hero h1{font-size:30px}.hero{padding:52px 0 44px}
+  nav .links a:nth-child(n+4){display:none}
+}
+</style>
+</head>
+<body>
+
+<nav><div class="wrap">
+  <span class="brand">Cleavage&nbsp;Autoencoder</span>
+  <div class="links">
+    <a href="#overview">Overview</a>
+    <a href="#method">Method</a>
+    <a href="#pipeline">Mapping pipeline</a>
+    <a href="#tools">Tools</a>
+    <a href="#usage">Usage</a>
+    <a href="https://github.com/takaho/CleavageAutoencoder">GitHub</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap">
+  <div class="kicker">RIKEN · Genome &amp; Transcriptome Analysis Unit</div>
+  <h1>Signature-based detection of genome-editing off-targets</h1>
+  <p class="lead">An unsupervised autoencoder learns the <strong>cleavage signature</strong> from read-pair
+  distance patterns — independent of gRNA similarity, assay and enzyme — and a portable
+  <strong>FASTQ-to-BAM mapping pipeline</strong> prepares the data for any coding agent.</p>
+  <div class="btns">
+    <a class="btn btn-primary" href="#usage">Quickstart</a>
+    <a class="btn btn-ghost" href="https://github.com/takaho/CleavageAutoencoder">View on GitHub</a>
+  </div>
+</div></header>
+
+<section id="overview"><div class="wrap">
+  <h2>What this project does</h2>
+  <p class="sub">Off-target cleavage is the central safety problem for clinical genome editing.</p>
+  <div class="grid three">
+    <div class="card"><div class="dot" style="background:var(--teal)">1</div>
+      <h3>Beyond gRNA similarity</h3>
+      <p>Whole-genome data shows cleavage at loci with no gRNA similarity. We detect targets from the
+      cleavage signature itself, not from sequence match.</p></div>
+    <div class="card"><div class="dot" style="background:var(--navy)">2</div>
+      <h3>One method, any assay</h3>
+      <p>CIRCLE-seq and GUIDE-seq, SpCas9 or Cas12a — the same unsupervised pipeline, with no
+      per-enzyme parameter tuning.</p></div>
+    <div class="card"><div class="dot" style="background:var(--mint)">3</div>
+      <h3>Statistically grounded</h3>
+      <p>Latent-space clustering is confirmed by <strong>parapeak</strong> enrichment statistics and
+      reported as a BED file with per-region statistics.</p></div>
+  </div>
+</div></section>
+
+<section id="method"><div class="wrap">
+  <h2>The cleavage autoencoder</h2>
+  <p class="sub">Genomic windows become feature vectors; an autoencoder learns their structure; latent-space clusters are the targets.</p>
+  <svg class="pipe" viewBox="0 0 960 120" role="img" aria-label="Pipeline: QC, align, vectorize, autoencoder, PCA, cluster, peak call, off-target">
+    <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 Z" fill="#9AB0BD"/></marker></defs>
+    <!-- boxes -->
+    <g font-family="Cambria,Georgia,serif" font-size="13" text-anchor="middle">
+      <g><rect x="2"   y="40" width="108" height="44" rx="8" fill="#1C7293"/><text x="56"  y="67" fill="#fff" font-weight="700">QC</text></g>
+      <g><rect x="130" y="40" width="108" height="44" rx="8" fill="#0B3D5C"/><text x="184" y="67" fill="#fff" font-weight="700">Align</text></g>
+      <g><rect x="258" y="40" width="108" height="44" rx="8" fill="#1C7293"/><text x="312" y="67" fill="#fff" font-weight="700">Vectorize</text></g>
+      <g><rect x="386" y="40" width="108" height="44" rx="8" fill="#0B3D5C"/><text x="440" y="67" fill="#fff" font-weight="700">Autoencoder</text></g>
+      <g><rect x="514" y="40" width="88"  height="44" rx="8" fill="#1C7293"/><text x="558" y="67" fill="#fff" font-weight="700">PCA</text></g>
+      <g><rect x="622" y="40" width="98"  height="44" rx="8" fill="#0B3D5C"/><text x="671" y="67" fill="#fff" font-weight="700">Cluster</text></g>
+      <g><rect x="740" y="40" width="98"  height="44" rx="8" fill="#1C7293"/><text x="789" y="67" fill="#fff" font-weight="700">parapeak</text></g>
+      <g><rect x="858" y="40" width="100" height="44" rx="8" fill="#E6194B"/><text x="908" y="67" fill="#fff" font-weight="700">Off-target</text></g>
+    </g>
+    <g stroke="#9AB0BD" stroke-width="2" marker-end="url(#ar)">
+      <line x1="112" y1="62" x2="126" y2="62"/><line x1="240" y1="62" x2="254" y2="62"/>
+      <line x1="368" y1="62" x2="382" y2="62"/><line x1="496" y1="62" x2="510" y2="62"/>
+      <line x1="604" y1="62" x2="618" y2="62"/><line x1="722" y1="62" x2="736" y2="62"/>
+      <line x1="840" y1="62" x2="854" y2="62"/>
+    </g>
+  </svg>
+  <div class="grid two" style="margin-top:24px">
+    <div class="card"><h3>Feature vectors</h3>
+      <p>Each 500&nbsp;bp window (250&nbsp;bp slide) becomes a <strong>503-dimension</strong> vector: two
+      normalized read-pair distance histograms plus GC% and a soft gRNA-similarity score. Sequence is
+      not encoded, so sites without similarity remain detectable.</p></div>
+    <div class="card"><h3>Autoencoder &amp; clustering</h3>
+      <p>A symmetric autoencoder compresses each window to a <strong>16-D latent code</strong>. PCA to 2-D
+      and DBSCAN find the dense on-target cluster; a <strong>common series model</strong> stabilizes
+      low-depth experiments.</p></div>
+  </div>
+</div></section>
+
+<section id="pipeline"><div class="wrap">
+  <h2>FASTQ mapping pipeline for coding agents</h2>
+  <p class="sub">Point an agent at a folder of FASTQ files; it configures the run interactively and produces analysis-ready BAMs.</p>
+  <p>
+    <span class="tag">trim_galore QC</span><span class="tag">bowtie2 / bwa</span>
+    <span class="tag">genome by name or URL</span><span class="tag">auto-install (bioconda)</span>
+    <span class="tag">idempotent / resumable</span><span class="tag">progress reporting</span>
+  </p>
+  <div class="grid two">
+    <div>
+      <h3 style="font-size:18px">Interactively configured</h3>
+      <ul class="clean">
+        <li>FASTQ directory (paired/single auto-detected)</li>
+        <li>Genome by name (<code>hg38</code>, <code>mm10</code>, <code>GRCh38</code>, …) or FASTA URL</li>
+        <li>Reference directory (FASTA, GTF &amp; index cached)</li>
+        <li>Output directory, aligner, threads</li>
+      </ul>
+      <p style="color:var(--gray);font-size:14.5px">Reference genome FASTA and GTF are downloaded automatically;
+      missing tools are installed on demand. Re-runs skip completed work.</p>
+    </div>
+    <div>
+      <h3 style="font-size:18px">Works with</h3>
+      <ul class="clean">
+        <li><strong>Claude Code</strong> — auto-discovered skill</li>
+        <li><strong>Codex</strong> — via <code>AGENTS.md</code></li>
+        <li><strong>OpenCode</strong> — via <code>AGENTS.md</code> / prompt</li>
+        <li><strong>Antigravity</strong> — via the prompt file</li>
+      </ul>
+      <p style="color:var(--gray);font-size:14.5px">All four read one bilingual (English / 日本語) prompt and call
+      the same tested engine script.</p>
+    </div>
+  </div>
+</div></section>
+
+<section id="tools"><div class="wrap">
+  <h2>Open-source tools</h2>
+  <p class="sub">Built alongside the pipeline and released on PyPI.</p>
+  <div class="grid two">
+    <div class="card"><h3>parapeak</h3>
+      <p>Parallel, bias-aware peak calling that stays MACS3-compatible: multi-process execution,
+      blacklist removal, GC-bias correction, and FDR-controlled negative-binomial + GC-Z statistics.</p>
+      <pre><span class="c"># install</span>
+pip install parapeak</pre>
+      <p><a href="https://pypi.org/project/parapeak/">PyPI → parapeak</a></p></div>
+    <div class="card"><h3>umap-metal</h3>
+      <p>UMAP accelerated on Apple-Silicon Macs via the Metal GPU — roughly <strong>2.5× faster</strong>
+      than umap-learn on the same hardware, speeding up dimensionality reduction and parameter search.</p>
+      <pre><span class="c"># install</span>
+pip install umap-metal</pre>
+      <p><a href="https://pypi.org/project/umap-metal/">PyPI → umap-metal</a></p></div>
+  </div>
+</div></section>
+
+<section id="usage"><div class="wrap">
+  <h2>Quickstart</h2>
+  <p class="sub">Run the mapping pipeline directly, or let a coding agent drive it interactively.</p>
+  <h3 style="font-size:18px">Direct (non-interactive)</h3>
+  <pre><span class="c"># genome by name — downloads FASTA + GTF, installs tools, builds index</span>
+bash .claude/skills/fastq-mapping-pipeline/scripts/run_mapping.sh \
+  --fastq-dir ./fastq --genome hg38 \
+  --ref-dir ./refs --out-dir ./mapping_out \
+  --aligner bowtie2 --threads 8 --yes
+
+<span class="c"># genome by URL, with bwa and gene counts</span>
+bash .claude/skills/fastq-mapping-pipeline/scripts/run_mapping.sh \
+  --fastq-dir ./fastq \
+  --genome https://hgdownload.soe.ucsc.edu/goldenPath/mm39/bigZips/mm39.fa.gz \
+  --gtf    https://ftp.ensembl.org/pub/release-110/gtf/mus_musculus/Mus_musculus.GRCm39.110.gtf.gz \
+  --ref-dir ./refs --out-dir ./mapping_out --aligner bwa --threads 8 --counts --yes</pre>
+  <h3 style="font-size:18px">With an agent</h3>
+  <pre><span class="c"># Claude Code — the skill triggers, then asks for the remaining settings</span>
+&gt; map the fastq files in ./fastq to hg38
+
+<span class="c"># Codex / OpenCode / Antigravity</span>
+&gt; Follow agent_pipeline/PIPELINE_PROMPT.md to map ./fastq against GRCh38 with bwa, 8 threads.</pre>
+  <p>Full per-agent instructions: <a href="https://github.com/takaho/CleavageAutoencoder/blob/main/agent_pipeline/USING_SKILL.md">USING_SKILL.md</a>.</p>
+</div></section>
+
+<footer><div class="wrap">
+  <div>Takaho A. Endo · Genome &amp; Transcriptome Analysis Unit, RIKEN</div>
+  <div><a href="https://github.com/takaho/CleavageAutoencoder">github.com/takaho/CleavageAutoencoder</a></div>
+</div></footer>
+
+</body>
+</html>

@@ -1,96 +1,95 @@
-# CleavageAutoencoder — データ取得 & 前処理パイプライン
+> **English** · [日本語](README.ja.md) · **🌐 [Web site](https://takaho.github.io/CleavageAutoencoder/)**
 
-CIRCLE-seq / GUIDE-seq の公共 FASTQ を取得 → **別のアライメント用サーバ**へ rsync 転送 →
-トリミング(Trim Galore)→ マッピング(BWA-MEM)を行い、**酵素×アセンブリ = モデル**ごとに
-分類した BAM のみを残す。
+# CleavageAutoencoder
 
-## スクリプト構成
+Unsupervised, **signature-based detection of genome-editing off-targets**, with a portable
+**FASTQ → BAM mapping pipeline** that any coding agent can drive.
 
-| スクリプト | 実行場所 | 役割 |
-|---|---|---|
-| `download_data.sh`     | 手元 | ENA から FASTQ を直接取得（SRA Toolkit 不要）→ `data/<ds>/fastq/`。**レジューム対応**（中断後に再実行で続きから） |
-| `build_samplesheet.py` | 手元 | Run一覧TSVから酵素・種を**自動判定** → 手修正用 `data/samplesheet.tsv` |
-| `sync_fastq.sh`        | 手元 | アライメントサーバへ FASTQ を rsync（push）／BAM を回収（pull） |
-| `run_pipeline.sh`      | **アライメントサーバ** | Trim Galore → BWA-MEM → samtools。中間ファイルは削除しBAMのみ残す |
+An autoencoder learns the cleavage signature from read-pair distance patterns — independent of
+gRNA similarity, assay (CIRCLE-seq / GUIDE-seq) and enzyme (SpCas9 / Cas12a / …) — and genomic
+regions are classified by clustering in the learned latent space, then confirmed statistically.
 
-## ワークフロー
+📖 **Full overview and quickstart: https://takaho.github.io/CleavageAutoencoder/**
 
-```bash
-# --- 手元 ---
-./download_data.sh                       # ① FASTQ 取得（中断しても再実行で .part から再開）
-./build_samplesheet.py                   # ② 酵素/種を自動判定 → data/samplesheet.tsv
-#    flag 列が 'ok' 以外の行は species/assembly/enzyme/model を確認・手修正
-#    （assembly は hg38|mm10、model = <protocol>_<enzyme>_<assembly> 例:GUIDEseq_SpCas9_hg38）
-#    ※ GUIDE-seq と CIRCLE-seq は別モデル（接頭辞で分離し混入しない）
+---
 
-REMOTE=user@align-server:/home/takaho/CleavageAutoencoder
-./sync_fastq.sh push "$REMOTE"           # ③ FASTQ+samplesheet+スクリプトを転送
+## Two things in this repository
 
-# --- アライメントサーバ ---
-cd /home/takaho/CleavageAutoencoder
-./run_pipeline.sh --dry-run --threads 32 # コマンド確認
-./run_pipeline.sh --threads 32           # ④ トリミング→マッピング→モデル別BAM
-#    既定で中間トリミングfastqは削除。残す場合は --keep-trim
+1. **The off-target detection method** — data acquisition, preprocessing, autoencoder training and
+   latent-space clustering (the original project; see the detailed Japanese guide in
+   [README.ja.md](README.ja.md)).
+2. **A reusable FASTQ mapping pipeline for coding agents** — interactive QC + alignment that prepares
+   analysis-ready BAMs for the method above, or for any downstream analysis.
 
-# --- 手元 ---
-./sync_fastq.sh pull "$REMOTE"           # ⑤ 分類済みBAMのみ回収
-```
+---
 
-## 出力（分類済み BAM のみ残る）
+## FASTQ mapping pipeline (for Claude Code / Codex / Antigravity / OpenCode)
 
-```
-results/alignments/<model>/<run>.sorted.bam(.bai) + .flagstat.txt
-results/logs/<run>.{trim,bwa}.log        # ログは保持（トラブル調査用）
-# results/trimmed/<run>/ は BAM 生成後に自動削除（--keep-trim で保持）
-```
+Point an agent at a directory of FASTQ files; it configures the run interactively and produces
+coordinate-sorted, indexed BAMs.
 
-## 自動判定の実績（初回 87 runs）
+- **QC** with `trim_galore`, **alignment** with `bowtie2` or `bwa` (auto-installed via bioconda when missing)
+- Reference genome **FASTA + GTF downloaded by name** (`hg38`, `mm10`, `GRCh38`, …) **or by URL**
+- FASTQ dir, genome, reference dir and output dir configured **interactively**, with progress reporting
+- **Idempotent / resumable** — completed work is detected and skipped
 
-- model = `<protocol>_<enzyme>_<assembly>`（例 `GUIDEseq_SpCas9_hg38`, `CIRCLEseq_SpCas9_hg38`, `CIRCLEseq_Control_hg38`）。GUIDE-seq/CIRCLE-seq は別モデルに分離され混入しない
-- GUIDE-seq はメタデータに酵素名が無いため既定 `SpCas9` を割当（`flag=review:dataset-default`）→要確認
-- 判定ルールは `build_samplesheet.py` 冒頭の正規表現で拡張可能
-
-## 参照インデックス（`run_pipeline.sh` 冒頭で変更可、アライメントサーバ上のパス）
-
-- BWA hg38: `/home/data/references/iGenomes/Homo_sapiens/UCSC/hg38/Sequence/BWAIndex/genome.fa`
-- BWA mm10: `/home/data/references/iGenomes/Mus_musculus/UCSC/mm10/Sequence/BWAIndex/genome.fa`
-- Bowtie2(参考): `.../hg38/Sequence/Bowtie2Index/genome`, `.../mm10/Sequence/Bowtie2Index/genome`
-
-## 必要ツール
-- 手元: `curl`/`wget`, `python3`, `rsync`
-- アライメントサーバ: `trim_galore`, `cutadapt`, `bwa`, `samtools`
-
-## データセットと文献
-
-| dataset | 手法 | ENA/SRA | 論文 |
-|---|---|---|---|
-| guideseq  | GUIDE-seq  | SRP050338 | Tsai SQ et al. *Nat Biotechnol* 33:187-197 (2015). doi:10.1038/nbt.3117 |
-| circleseq | CIRCLE-seq | SRP103697 | Tsai SQ et al. *Nat Methods* 14:607-614 (2017). doi:10.1038/nmeth.4278 |
-
-> 注: 生の bcl は公共DBに登録されないため、起点は FASTQ。
-
-
-## 学習（AEモデルの作成・保存）
-
-BAM を pull した後、モデル群ごとに AE を学習し `models/<model>/` に保存する。
+### Direct use
 
 ```bash
-# 1) per-run の gRNA / on-target / cas-offinder テンプレを生成 → 手入力
-./build_targets.py          # data/targets.tsv を生成
-#   grna(20nt,PAM無), on_target(chr:start-end), cas_offinder(生成済み出力のpath) を記入
-#   control 行は記入不要（AE学習対象外）
-
-# 2) モデル群ごとに学習（make_ae_input → concat → train_ae）
-./train_models.sh --dry-run          # コマンド確認
-./train_models.sh --epochs 100       # 学習実行
-./train_models.sh --model GUIDEseq_SpCas9_hg38   # 個別
-#   ・control(*_Control_*) は既定でスキップ（parapeak背景用）。--include-control で含む
-#   ・中間は work/<model>/、モデルは models/<model>/model.h5 + manifest.json
-#   ・レジューム: 既存の特徴量/モデルは再利用（--force-learn で再学習）
+bash .claude/skills/fastq-mapping-pipeline/scripts/run_mapping.sh \
+  --fastq-dir ./fastq --genome hg38 \
+  --ref-dir ./refs --out-dir ./mapping_out \
+  --aligner bowtie2 --threads 8 --yes
 ```
 
-保存物: `models/<model>/model.h5`（重み＋アーキ）, `manifest.json`（学習Run一覧・
-ハイパラ・入力ハッシュ・日付・環境）, `training_loss.csv`, latent CSV。
+### With an agent
 
-追加スクリプト: `build_targets.py`, `python/concat_ae_input.py`（新規）,
-`python/train_ae.py`（manifest.json 出力を追加）。
+```text
+# Claude Code (auto-discovered skill)
+> map the fastq files in ./fastq to hg38
+
+# Codex / OpenCode / Antigravity
+> Follow agent_pipeline/PIPELINE_PROMPT.md to map ./fastq against GRCh38 with bwa, 8 threads.
+```
+
+| File | Purpose |
+|---|---|
+| `.claude/skills/fastq-mapping-pipeline/SKILL.md` | Claude Code skill (auto-discovered) |
+| `.claude/skills/fastq-mapping-pipeline/scripts/run_mapping.sh` | Engine: QC → align → sorted BAM (+ optional counts) |
+| `.claude/skills/fastq-mapping-pipeline/scripts/genome_urls.tsv` | Genome name → UCSC FASTA + Ensembl GTF |
+| `agent_pipeline/PIPELINE_PROMPT.md` | Bilingual (EN / 日本語) prompt for all four agents |
+| `agent_pipeline/USING_SKILL.md` | Per-agent usage guide |
+| `AGENTS.md` | Entry point for Codex / OpenCode / Antigravity |
+
+---
+
+## The cleavage autoencoder method (summary)
+
+1. **Acquire & preprocess** public FASTQ (CIRCLE-seq / GUIDE-seq) → Trim Galore → BWA-MEM, keeping
+   BAMs classified per **enzyme × assembly = model**.
+2. **Vectorize** the genome in 500 bp windows (250 bp slide) into 503-dimension feature vectors
+   (two read-pair distance histograms + GC% + a soft gRNA-similarity score).
+3. **Train** a symmetric autoencoder (16-D latent code) to reconstruct the vectors — fully unsupervised.
+4. **Cluster** the latent space (PCA → DBSCAN); the dense on-target cluster is the target cluster. A
+   **common series model** stabilizes low-depth experiments.
+5. **Confirm** enrichment with `parapeak` (negative-binomial + GC-Z, FDR < 0.01) → BED with statistics.
+
+The data-acquisition, preprocessing and training workflow is documented step by step in
+**[README.ja.md](README.ja.md)** (Japanese).
+
+## Open-source tools (PyPI)
+
+- **[parapeak](https://pypi.org/project/parapeak/)** — parallel, bias-aware, MACS3-compatible peak calling
+  (`pip install parapeak`).
+- **[umap-metal](https://pypi.org/project/umap-metal/)** — UMAP accelerated on Apple-Silicon via the Metal
+  GPU, ~2.5× faster than umap-learn (`pip install umap-metal`).
+
+## Requirements
+
+- Mapping pipeline: `bash`, `curl`/`wget`, and `conda`/`mamba` (for bioconda auto-install); or
+  pre-installed `trim_galore`, `cutadapt`, `samtools` and an aligner on `PATH`.
+- Method scripts: `python3` with PyTorch, numpy, pandas, scikit-learn, pysam.
+
+## Author
+
+Takaho A. Endo · Genome & Transcriptome Analysis Unit, RIKEN.
