@@ -1,0 +1,45 @@
+# ---- large data / results (never commit) ----
+out/
+results/
+data/
+work/
+models/
+_old_models/
+references/
+hokusai/
+Claude outputs/
+SRR*/
+*.bam
+*.bai
+*.sam
+*.npy
+*.npz
+*.h5
+*.fastq
+*.fastq.gz
+*.fq
+*.fq.gz
+*.fa
+*.fa.gz
+*.fasta
+*.gtf
+*.gtf.gz
+*.bigWig
+*.bw
+
+# ---- logs / caches / junk ----
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+.ipynb_checkpoints/
+
+# ---- site-specific / sensitive (internal infra) ----
+remote.txt
+
+# ---- reference index caches created by the mapping pipeline ----
+refs/
+mapping_out/
+
+# macOS AppleDouble files
+._*
