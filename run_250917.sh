@@ -124,9 +124,9 @@ if has parapeak; then
     while IFS=$'\t' read -r t n m; do
       BLP="$(blacklist_for "$m")"
       log "parapeak(matched): $t  vs  $n"
-      CTL=(); [ "$NOCTL" -eq 0 ] && CTL=(--control "$n")
+      CTL=""; if [ "$NOCTL" -eq 0 ]; then CTL="--control $n"; fi
       bash ./run_parapeak.sh --model-name "$m" --outdir "$OUT" --targets "$TG" \
-           "${CTL[@]}" --use-full-bam -q "$QVAL" ${BLP:+--blacklist "$BLP"} \
+           $CTL --use-full-bam -q "$QVAL" ${BLP:+--blacklist "$BLP"} \
            --parapeak-bin "$PPBIN" --python "$PPPY"
     done <<'PAIR'
 HEK293-Target	HEK293-NTC	CIRCLEseq_SpCas9_hg38
@@ -136,14 +136,14 @@ PAIR
   else
     BLH="$(blacklist_for CIRCLEseq_SpCas9_hg38)"; BLM="$(blacklist_for CIRCLEseq_SpCas9_mm10)"
     log "parapeak: hg38 (control=HEK293-NTC)"
-    CTLH=(); [ "$NOCTL" -eq 0 ] && CTLH=(--control HEK293-NTC)
+    CTLH=""; if [ "$NOCTL" -eq 0 ]; then CTLH="--control HEK293-NTC"; fi
     bash ./run_parapeak.sh --model-name CIRCLEseq_SpCas9_hg38 --outdir "$OUT" --targets "$TG" \
-         "${CTLH[@]}" --use-full-bam -q "$QVAL" ${BLH:+--blacklist "$BLH"} \
+         $CTLH --use-full-bam -q "$QVAL" ${BLH:+--blacklist "$BLH"} \
          --parapeak-bin "$PPBIN" --python "$PPPY"
     log "parapeak: mm10 (control=Mouse-Brain-NTC,Mouse-Tail-NTC)"
-    CTLM=(); [ "$NOCTL" -eq 0 ] && CTLM=(--control Mouse-Brain-NTC,Mouse-Tail-NTC)
+    CTLM=""; if [ "$NOCTL" -eq 0 ]; then CTLM="--control Mouse-Brain-NTC,Mouse-Tail-NTC"; fi
     bash ./run_parapeak.sh --model-name CIRCLEseq_SpCas9_mm10 --outdir "$OUT" --targets "$TG" \
-         "${CTLM[@]}" --use-full-bam -q "$QVAL" ${BLM:+--blacklist "$BLM"} \
+         $CTLM --use-full-bam -q "$QVAL" ${BLM:+--blacklist "$BLM"} \
          --parapeak-bin "$PPBIN" --python "$PPPY"
   fi
 fi

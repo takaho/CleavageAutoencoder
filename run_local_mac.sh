@@ -32,11 +32,12 @@ CANDS+=("$(command -v python3 2>/dev/null)")
 
 echo "=== 環境の調査 ==="
 BEST=""; BEST_MISS=""; BEST_SCORE=-1
-declare -A SEEN
+SEEN=" "
 for c in "${CANDS[@]}"; do
   [ -n "$c" ] && [ -x "$c" ] || continue
   r="$(readlink -f "$c" 2>/dev/null || echo "$c")"
-  [ -n "${SEEN[$r]:-}" ] && continue; SEEN[$r]=1
+  case "$SEEN" in *" $r "*) continue;; esac
+  SEEN="$SEEN$r "
   out="$(probe "$c")"
   [ -n "$out" ] || { printf "  %-52s (起動不可)\n" "$c"; continue; }
   ver="${out%%|*}"; miss="${out#*|}"
