@@ -112,12 +112,26 @@ GC 回帰 Z スコア由来の `q_z` は全点 1e-300 に飽和して情報が�
 | f3 | 再構成誤差(サンプル別 / PAM 近接度別) |
 | f4 | gRNA ミスマッチ数分布 |
 | f5 | クラスタ重心(サイズ=リード数、on-target を星で表示) |
-| f6 | ピーク数(全 / q<閾値 / 最終有意) |
+| f6 | (a) ピークの分類数(全 / off-target / on-target) (b) on-target 検出数 n/N |
 | f7 | Manhattan(`q_nb`) |
 | f8 | **on-target リードマップ**(gRNA ごと、鎖別カバレッジ、既定 ±10kb、`--flank` で変更) |
 | f9 | on-target 検出マトリクス(gRNA × サンプル、-log10 q と fold) |
 
 表: `peak_summary.tsv` `ontarget_peaks.tsv` `ontarget_sites.tsv` `cluster_metrics.tsv`
+
+### peak_summary.tsv の列 — 混同しやすいので必ず区別する
+| 列 | 意味 |
+|---|---|
+| `role` | `target` / `control`。`--controls` のパターンで判定 |
+| `peaks` | parapeak が呼んだ全ピーク |
+| `q_pass` | そのうち q_nb < 閾値 |
+| `on_target_regions` | 有意ピークのうち on-target 座標 ±`--ot-window` と重なる**領域数**。同じピークが複数 gRNA に重なっても 1 |
+| `off_target_regions` | 有意ピークのうち on-target から外れる領域数 = off-target 候補 |
+| `on_target_detected` | `n/N`。gRNA N 本の on-target 部位のうち有意ピークが得られた箇所数 |
+| `cluster_matched` | `.significant.bed` の行数。**統計量ではない** — AE 潜在空間の on-target クラスタ ±1kb と一致したピーク数で、q による足切りを一切しない。クラスタリングが on-target クラスタを割り当てられないと 0 になるので、検出失敗と読んではいけない |
+
+**gRNA を入れていない対照サンプルは必ず `--controls` で指定する。** 指定しないと
+「検出できなかった」ように見え、誤解を招く。既定は `*NTC*` `*control*` 等のパターン。
 
 ## Sanity checks — 結果を報告する前に必ず見る
 - `ot_sites_detected` が 0 なのに f8 にピークが見えている → §3 の注釈バグ
@@ -125,3 +139,6 @@ GC 回帰 Z スコア由来の `q_z` は全点 1e-300 に飽和して情報が�
 - on-target 部位の PAM が NGG でない、または窓内にリードが無い
   → gRNA 設計か酵素条件の問題。**検出失敗として報告せず、事実として提示して確認を求める**
 - `filtered_coord_duplicate` が極端に少ない(総リードの 1% 未満)→ 切断シグナルがほぼ無い兆候
+- control で `on_target_detected` が 0 でない → キャリーオーバーかインデックスホッピング、
+  あるいはその座位が内在的に切断されやすい可能性。q 値の桁を target と並べて提示する
+  (弱い有意を「検出」と同列に扱わない)

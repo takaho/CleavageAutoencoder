@@ -260,7 +260,7 @@ def fig_clusters(cluster_dir, outdir, figures, exclude=()):
 
 # ---------------------------------------------------------------- 4. parapeak
 def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
-              sites=None, ot_window=1000):
+              sites=None, ot_window=1000, controls=()):
     samples = sorted(d for d in glob.glob(os.path.join(peak_root, '*'))
                      if os.path.isdir(d)
                      and not _excluded(os.path.basename(d), exclude))
@@ -273,16 +273,23 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
         pk = os.path.join(s, f'{name}_peaks.tsv')
         sig = os.path.join(s, f'{name}.significant.bed')
         n_pk = n_sig = n_on = n_q = 0
+        n_on_reg = n_off_reg = n_sites = 0
+        role = 'control' if _excluded(name, controls) else 'target'
         if os.path.exists(pk):
             d = pd.read_csv(pk, sep='\t')
             n_pk = len(d)
             # site 列に頼らず、同定済み on-target 座標との重なりで判定する
             if sites:
                 qc = 'q_nb' if 'q_nb' in d.columns else 'q_z'
+                dq = d[d[qc] < qthr]
+                is_ot = pd.Series(False, index=dq.index)
                 for si in sites:
                     if not si['chrom']:
                         continue
+                    n_sites += 1
                     lo, hi = si['cut'] - ot_window, si['cut'] + ot_window
+                    is_ot |= ((dq['chrom'] == si['chrom']) & (dq['end'] > lo)
+                              & (dq['start'] < hi))
                     m = d[(d['chrom'] == si['chrom']) & (d['end'] > lo)
                           & (d['start'] < hi)]
                     if len(m):
@@ -299,6 +306,9 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
                             sample=name, grna=si['grna'],
                             locus=f"{si['chrom']}:{si['cut']:,}", summit=None,
                             pileup=0.0, fold=0.0, q=1.0, detected=False))
+                # ピーク(ゲノム領域)の分類: 同一ピークが複数 gRNA に重なっても1領域
+                n_on_reg = int(is_ot.sum())
+                n_off_reg = int(len(dq) - n_on_reg)
             # q_z は飽和しやすい(全点 1e-300)ので、動的範囲のある方を選ぶ
             qcol = 'q_nb' if 'q_nb' in d.columns else 'q_z'
             if qcol in d.columns and d[qcol].max() < 1e-290 and 'q_z' in d.columns:
@@ -311,68 +321,67 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
             d = pd.read_csv(sig, sep='\t')
             d.columns = [c.lstrip('#') for c in d.columns]
             n_sig = len(d)
-        rows.append(dict(sample=name, peaks=n_pk, q_pass=n_q,
-                         final_significant=n_sig, ot_sites_detected=n_on))
+        rows.append(dict(
+            sample=name, role=role, peaks=n_pk, q_pass=n_q,
+            on_target_regions=n_on_reg, off_target_regions=n_off_reg,
+            on_target_detected=(f'{n_on}/{n_sites}' if n_sites else '-'),
+            cluster_matched=n_sig))
     summary = pd.DataFrame(rows)
     summary.to_csv(os.path.join(outdir, 'peak_summary.tsv'), sep='\t', index=False)
 
-    fig, ax = plt.subplots(figsize=(max(5.0, 1.3 * len(summary)), 3.6))
-    x = np.arange(len(summary))
-    ax.bar(x - .26, summary['peaks'], width=.26, color='#C9D4E4',
-           label='all peaks')
-    ax.bar(x, summary['q_pass'], width=.26, color=PALETTE[0],
-           label=f'q<{qthr}')
-    ax.bar(x + .26, summary['final_significant'], width=.26,
-           color=FLAG_COLOR['in'], label='final significant (control/blacklist filtered)')
-    if ot_rows:
-        otdf = pd.DataFrame(ot_rows)
-        otdf.to_csv(os.path.join(outdir, 'ontarget_peaks.tsv'),
-                    sep='\t', index=False)
-        piv = otdf.pivot(index='grna', columns='sample', values='q')
-        order = [g['grna'] for g in sites if g['chrom'] and g['grna'] in piv.index]
-        piv = piv.loc[order]
-        fold = otdf.pivot(index='grna', columns='sample', values='fold').loc[order]
-        Z = -np.log10(np.clip(piv.values.astype(float), 1e-300, 1))
-        fg, ax2 = plt.subplots(figsize=(1.3 * piv.shape[1] + 3.0,
-                                        0.42 * piv.shape[0] + 2.0))
-        im = ax2.imshow(Z, cmap='YlOrRd', aspect='auto',
-                        vmin=0, vmax=max(2.0, float(np.nanmax(Z))))
-        ax2.set_xticks(range(piv.shape[1]))
-        ax2.set_xticklabels(piv.columns, rotation=25, ha='right', fontsize=7.5)
-        ax2.set_yticks(range(piv.shape[0]))
-        ax2.set_yticklabels(piv.index, fontsize=7.5)
-        thr = -np.log10(qthr)
-        for i in range(Z.shape[0]):
-            for j in range(Z.shape[1]):
-                v, fv = Z[i, j], fold.values[i, j]
-                txt = '—' if fv == 0 else f'{v:.0f}\n×{fv:.1f}'
-                ax2.text(j, i, txt, ha='center', va='center', fontsize=6,
-                         color='white' if v > thr * 3 else '#333')
-        cb = fg.colorbar(im, ax=ax2, pad=.02, fraction=.04)
-        cb.set_label(f'-log10 q  (dashed = {qthr})', fontsize=8)
-        cb.ax.axhline(thr, color='#1a1a1a', lw=1.0, ls='--')
-        cb.ax.tick_params(labelsize=7)
-        ax2.set_title('On-target detection by parapeak', fontsize=11)
-        _save(fg, os.path.join(outdir, 'f9_ontarget_detection.png'), figures,
-              'parapeak が各 on-target 部位で呼んだピークの有意度。'
-              '上段が -log10 q、下段が fold enrichment、— は窓内にピーク無し。'
-              'significant.bed の site 列ではなく、同定済みの on-target 座標'
-              f'±{ot_window}bp との重なりで判定している。'
-              'parapeak は座標重複を除去した断片数で検定するため、'
-              'f8 の生カバレッジより pileup は小さくなる。'
-              '近接した gRNA は同一ピークを共有するため同じ値になる。')
-    for i, v in enumerate(summary['final_significant']):
-        ax.text(i + .26, max(v, 0.6), str(v), ha='center', va='bottom',
-                fontsize=7, color='#555')
-    ax.set_xticks(x); ax.set_xticklabels(summary['sample'], rotation=20,
-                                         ha='right', fontsize=8)
-    ax.set_ylabel('peak count'); ax.set_yscale('symlog')
-    ax.set_title('parapeak calls'); ax.legend(fontsize=7); ax.grid(alpha=.2, axis='y')
+    nS = len(summary)
+    labels = [f"{r['sample']}\n(control)" if r['role'] == 'control' else r['sample']
+              for _, r in summary.iterrows()]
+    x = np.arange(nS)
+    fig, axes = plt.subplots(1, 2, figsize=(max(9.0, 2.0 * nS), 4.0),
+                             gridspec_kw={'width_ratios': [1.6, 1]})
+
+    # (a) ピーク数: 全ピーク / 有意 off-target / 有意 on-target
+    ax = axes[0]
+    w = .26
+    ax.bar(x - w, summary['peaks'], width=w, color='#DCE2EA',
+           label='all peaks called')
+    ax.bar(x, summary['off_target_regions'], width=w, color=PALETTE[0],
+           label=f'off-target (q<{qthr})')
+    ax.bar(x + w, np.maximum(summary['on_target_regions'], 0), width=w,
+           color=FLAG_COLOR['in'], label=f'on-target (q<{qthr})')
+    for i, r in summary.iterrows():
+        ax.text(i + w, max(r['on_target_regions'], 0.5) * 1.3,
+                str(r['on_target_regions']), ha='center', fontsize=7,
+                color=FLAG_COLOR['in'])
+    ax.set_yscale('symlog'); ax.set_ylim(bottom=0)
+    ax.set_xticks(x); ax.set_xticklabels(labels, rotation=18, ha='right', fontsize=7.5)
+    ax.set_ylabel('number of peaks (genomic regions)')
+    ax.set_title('(a) peaks classified by this pipeline', fontsize=10)
+    ax.legend(fontsize=7, loc='upper left'); ax.grid(alpha=.2, axis='y')
+
+    # (b) on-target 部位の検出数 n/N
+    ax = axes[1]
+    nsite = max(1, int(summary['on_target_detected'].str.split('/').str[-1]
+                       .astype(int).max()))
+    det = summary['on_target_detected'].str.split('/').str[0].astype(int)
+    ax.bar(x, det, width=.55,
+           color=[FLAG_COLOR['in'] if r == 'target' else '#9AA0A6'
+                  for r in summary['role']])
+    ax.axhline(nsite, color='#888', lw=.8, ls='--')
+    ax.text(nS - .4, nsite, f' N={nsite}', fontsize=7, color='#666', va='bottom')
+    for i, v in enumerate(det):
+        ax.text(i, v + nsite * .03, summary['on_target_detected'][i],
+                ha='center', fontsize=7.5)
+    ax.set_ylim(0, nsite * 1.25)
+    ax.set_xticks(x); ax.set_xticklabels(labels, rotation=18, ha='right', fontsize=7.5)
+    ax.set_ylabel('on-target sites with a significant peak')
+    ax.set_title('(b) on-target detection (n / N gRNA)', fontsize=10)
+    ax.grid(alpha=.2, axis='y')
+
     _save(fig, os.path.join(outdir, 'f6_peak_counts.png'), figures,
-          'サンプルごとのピーク数。灰=parapeak が呼んだ全ピーク、'
-          f'青=負の二項検定 q<{qthr}、赤=コントロール/ブラックリスト適用後に'
-          '残った最終的な有意部位。赤が極端に少ない場合は、シグナルの大半が'
-          'サンプル間共通のバイアスとして除去されたことを意味する。')
+          '(a) 本パイプラインが分類したピーク(ゲノム領域)の数。'
+          '灰=parapeak が呼んだ全ピーク、青=有意かつ on-target 座標から外れる領域'
+          f'(off-target 候補)、赤=有意かつ on-target 座標 ±{ot_window}bp と重なる領域。'
+          '同じピークが複数の gRNA に重なっても1領域として数える。'
+          ' (b) gRNA N 本の on-target 部位のうち、有意ピークが得られた箇所数 n。'
+          '(control) は gRNA を入れていない対照サンプルで、'
+          'ここが 0 に近いことが実験の妥当性を示す。')
 
     # Manhattan
     if manh and chrom_sizes:
@@ -456,6 +465,18 @@ def resolve_sites(out, model, odir, args):
     if not os.path.exists(fa):
         print(f'  on-target: ゲノム {fa} が無いためスキップ')
         return None, None
+    # 同定済みならキャッシュを使う(ゲノム全走査は数十秒かかる)
+    cache = os.path.join(odir, 'ontarget_sites.tsv')
+    want = {g[0] for g in grnas}
+    if os.path.exists(cache) and not getattr(args, 'rescan_ontarget', False):
+        try:
+            c = pd.read_csv(cache, sep='\t')
+            if want <= set(c['grna'].astype(str)):
+                print(f'  on-target: キャッシュを使用 ({len(c)} 箇所) — '
+                      f'再走査は --rescan-ontarget')
+                return c.where(pd.notna(c), None).to_dict('records'), op
+        except Exception as e:
+            print(f'  on-target: キャッシュを読めません({e})。再走査します')
     print(f'  on-target: gRNA {len(grnas)} 本 → {len(grnas)} 箇所を探索')
     sites = op.locate(grnas, fa, fai)
     pd.DataFrame(sites).to_csv(os.path.join(odir, 'ontarget_sites.tsv'),
@@ -541,6 +562,11 @@ def main():
                     help='既定は <outdir>/alignments/<model>')
     ap.add_argument('--flank', type=int, default=10000,
                     help='on-target 部位の前後 bp (既定 10000 = ±10kb)')
+    ap.add_argument('--controls', nargs='*',
+                    default=['*NTC*', '*ntc*', '*control*', '*Control*'],
+                    help='gRNA を入れていない対照サンプル名のパターン')
+    ap.add_argument('--rescan-ontarget', action='store_true',
+                    help='on-target 座標のキャッシュを無視して再走査する')
     ap.add_argument('--no-ontarget', action='store_true')
     ap.add_argument('--ot-window', type=int, default=1000,
                     help='ピークを on-target と見なす切断点からの距離 bp')
@@ -582,7 +608,8 @@ def main():
         sizes = load_chrom_sizes(os.path.join(wdir, 'combined_meta.tsv'),
                                  [f'refs/{asm}/genome.fa.fai'])
         summary = fig_peaks(os.path.join(out, 'parapeak', model), sizes,
-                            odir, figs, a.qvalue, a.exclude, sites, a.ot_window)
+                            odir, figs, a.qvalue, a.exclude, sites, a.ot_window,
+                            a.controls)
         if sites:
             try:
                 fig_ontarget(out, model, odir, figs, a, a.exclude, sites, op_mod)
