@@ -1,0 +1,15 @@
+# assembly	kind	url	note
+# ゲノム FASTA は UCSC goldenPath、ブラックリストは ENCODE Blacklist v2 (Boyle-Lab)。
+hg38	genome	https://hgdownload.soe.ucsc.edu/goldenPath/hg38/bigZips/hg38.fa.gz	UCSC
+hg19	genome	https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.fa.gz	UCSC
+mm10	genome	https://hgdownload.soe.ucsc.edu/goldenPath/mm10/bigZips/mm10.fa.gz	UCSC
+mm39	genome	https://hgdownload.soe.ucsc.edu/goldenPath/mm39/bigZips/mm39.fa.gz	UCSC
+rn7	genome	https://hgdownload.soe.ucsc.edu/goldenPath/rn7/bigZips/rn7.fa.gz	UCSC
+dm6	genome	https://hgdownload.soe.ucsc.edu/goldenPath/dm6/bigZips/dm6.fa.gz	UCSC
+ce11	genome	https://hgdownload.soe.ucsc.edu/goldenPath/ce11/bigZips/ce11.fa.gz	UCSC
+danRer11	genome	https://hgdownload.soe.ucsc.edu/goldenPath/danRer11/bigZips/danRer11.fa.gz	UCSC
+hg38	blacklist	https://github.com/Boyle-Lab/Blacklist/raw/master/lists/hg38-blacklist.v2.bed.gz	ENCODE v2
+hg19	blacklist	https://github.com/Boyle-Lab/Blacklist/raw/master/lists/hg19-blacklist.v2.bed.gz	ENCODE v2
+mm10	blacklist	https://github.com/Boyle-Lab/Blacklist/raw/master/lists/mm10-blacklist.v2.bed.gz	ENCODE v2
+dm6	blacklist	https://github.com/Boyle-Lab/Blacklist/raw/master/lists/dm6-blacklist.v2.bed.gz	ENCODE v2
+ce11	blacklist	https://github.com/Boyle-Lab/Blacklist/raw/master/lists/ce11-blacklist.v2.bed.gz	ENCODE v2

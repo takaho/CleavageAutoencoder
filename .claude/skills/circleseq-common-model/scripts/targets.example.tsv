@@ -1,0 +1,3 @@
+run_accession	model	protocol	sample_title	grna	pam	on_target	cas_offinder	dsODN	notes
+HEK293-Target	CIRCLEseq_SpCas9_hg38	circleseq	HEK293 target	TTCACTTCAGAGATCTCCTC	NGG	chr21:25897127-25898127			on_target は空でもよい(gRNA からゲノム走査で自動同定)
+HEK293-NTC	CIRCLEseq_SpCas9_hg38	circleseq	HEK293 NTC	TTCACTTCAGAGATCTCCTC	NGG	chr21:25897127-25898127			NTC: 特徴量を比較可能にするため同じ gRNA を記載

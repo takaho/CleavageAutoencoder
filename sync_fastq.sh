@@ -53,15 +53,15 @@ case "$MODE" in
       echo "(ローカルに data/*/fastq が無いため fastq 転送はスキップ)"
     fi
     # data: samplesheet + gRNA反映済みtargets + 配列マスタ
-    $RSYNC data/samplesheet.tsv data/targets.tsv data/grna_sequences.tsv "$REMOTE/data/"
+    $RSYNC data/samplesheet.tsv data/targets.tsv data/grna_sequences.tsv data/samplesheet_250917.tsv data/targets_250917.tsv "$REMOTE/data/"
     # ルートのスクリプト
-    $RSYNC download_data.sh build_samplesheet.py make_samplesheet.py build_targets.py fill_targets_grna.py map_guideseq_targets.py redownload_pe.sh make_pe_circleseq.sh rebuild_circleseq_pe.sh fix_rc_r2.sh run_pipeline.sh train_models.sh run_all.sh run_cluster.sh batch_pca_compare.sh batch_latent.sh batch_latent_cpu.sh run_parapeak.sh run_batch_nopeak.sh parapeak-0.4.0-py3-none-any.whl README.md "$REMOTE/"
+    $RSYNC download_data.sh build_samplesheet.py make_samplesheet.py build_targets.py fill_targets_grna.py map_guideseq_targets.py redownload_pe.sh make_pe_circleseq.sh rebuild_circleseq_pe.sh fix_rc_r2.sh run_pipeline.sh train_models.sh run_all.sh run_cluster.sh batch_pca_compare.sh batch_latent.sh batch_latent_cpu.sh run_250917.sh run_parapeak.sh run_batch_nopeak.sh parapeak-0.4.0-py3-none-any.whl README.md "$REMOTE/"
     # 参照(論文・補足表)
     ssh "$host" "mkdir -p '$rpath/references'" 2>/dev/null || true
     $RSYNC references/ "$REMOTE/references/"
     # 修正済み python (特定ファイルのみ; python/ 全体は上書きしない)
     ssh "$host" "mkdir -p '$rpath/python'" 2>/dev/null || true
-    $RSYNC python/make_ae_input.py python/train_ae.py python/concat_ae_input.py python/diagnose_pairs.py python/split_concat_pe.py python/cluster_ontarget.py python/summarize_clusters.py python/pca_compare.py python/filter_bam_by_ids.py python/parapeak_to_bed.py python/significant_to_xlsx.py python/show_latent.py "$REMOTE/python/"
+    $RSYNC python/make_ae_input.py python/train_ae.py python/concat_ae_input.py python/diagnose_pairs.py python/split_concat_pe.py python/cluster_ontarget.py python/summarize_clusters.py python/pca_compare.py python/filter_bam_by_ids.py python/parapeak_to_bed.py python/significant_to_xlsx.py python/show_latent.py python/find_ontarget.py "$REMOTE/python/"
     echo "完了。サーバ側で: cd '$rpath' && ./run_pipeline.sh --threads N"
     ;;
   pull)

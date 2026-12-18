@@ -84,7 +84,7 @@ run(){ echo "+ $*"; [ "$DRY_RUN" -eq 1 ] || eval "$*"; }
 
 # 依存チェック
 if [ "$DRY_RUN" -eq 0 ]; then
-  for f in make_ae_input.py concat_ae_input.py train_ae.py; do
+  for f in make_ae_input.py concat_parts.py train_ae.py; do
     [ -f "$PYDIR/$f" ] || { echo "必要なスクリプトがありません: $PYDIR/$f" >&2; exit 1; }
   done
   command -v samtools >/dev/null 2>&1 || { echo "samtools が必要です (name-sort用)" >&2; exit 1; }
@@ -148,10 +148,18 @@ for model in $models; do
     outp="${mwork}/${run}"
     # レジューム: 既存の _features.npy と _meta.tsv が両方そろえば make_ae_input をスキップ
     if [ "$DRY_RUN" -eq 1 ] || [ ! -s "${outp}_features.npy" ] || [ ! -s "${outp}_meta.tsv" ]; then
-      # make_ae_input は name-sorted BAM 前提。coordinate-sorted を name-sort して渡す。
+      # make_ae_input は name-sorted BAM 前提。
+      # 既に SO:queryname なら再ソートせずそのまま使う(大幅な時間/容量削減)。
       nsbam="${mwork}/${run}.nsorted.bam"
-      if ! run "samtools sort -n -@ $THREADS -o '$nsbam' '$bam'"; then
-        echo "  [fail] $run : name-sort 失敗"; continue
+      so="$(samtools view -H "$bam" 2>/dev/null | awk '/^@HD/{for(i=1;i<=NF;i++) if($i ~ /^SO:/){sub(/^SO:/,"",$i); print $i}}' | head -1)"
+      if [ "$so" = "queryname" ]; then
+        echo "  [info] $run : 既に name-sorted のため再ソートをスキップ"
+        nsbam="$bam"; NS_TEMP=0
+      else
+        if ! run "samtools sort -n -@ $THREADS -o '$nsbam' '$bam'"; then
+          echo "  [fail] $run : name-sort 失敗"; continue
+        fi
+        NS_TEMP=1
       fi
       cmd="python3 '$PYDIR/make_ae_input.py' -i '$nsbam' -g '$genome' --grna '$grna' --protocol '${proto:-circleseq}' -o '$outp'"
       cmd="$cmd --enzyme '$model'"                 # PAM既定の解決に model 名を使用
@@ -162,8 +170,12 @@ for model in $models; do
       [ -n "$MINMAPQ" ]&& cmd="$cmd --min-mapq $MINMAPQ"
       [ -n "$dsodn" ] && cmd="$cmd --dsODN '$dsodn'"
       [ -n "$BLACKLIST" ] && cmd="$cmd --blacklist '$BLACKLIST'"
-      if ! run "$cmd"; then echo "  [fail] $run : make_ae_input 失敗"; run "rm -f '$nsbam' '${outp}_features.npy' '${outp}_meta.tsv'"; continue; fi
-      run "rm -f '$nsbam'"
+      if ! run "$cmd"; then
+        echo "  [fail] $run : make_ae_input 失敗"
+        [ "${NS_TEMP:-0}" -eq 1 ] && run "rm -f '$nsbam'"
+        run "rm -f '${outp}_features.npy' '${outp}_meta.tsv'"; continue
+      fi
+      [ "${NS_TEMP:-0}" -eq 1 ] && run "rm -f '$nsbam'"
     else
       echo "  [done] $run : 既存の特徴量を再利用"
     fi
@@ -176,7 +188,7 @@ for model in $models; do
   fi
 
   combined="${mwork}/combined"
-  if ! run "python3 '$PYDIR/concat_ae_input.py' -o '$combined' ${tokens[*]}"; then
+  if ! run "python3 '$PYDIR/concat_parts.py' -o '$combined' ${tokens[*]}"; then
     echo "[fail] $model : 連結失敗"; n_skip_model=$((n_skip_model+1)); continue
   fi
 

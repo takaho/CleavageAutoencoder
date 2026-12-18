@@ -32,6 +32,7 @@ while [ $# -gt 0 ]; do case "$1" in
   --mm-threshold)     EXTRA+=(--mm-threshold "$2"); shift ;;
   --ot-source)        EXTRA+=(--ot-source "$2"); shift ;;
   --eps)              EXTRA+=(--eps "$2"); shift ;;
+  --max-cluster-points) EXTRA+=(--max-cluster-points "$2"); shift ;;
   -h|--help) grep '^#' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "不明引数 $1" >&2; exit 2 ;;
 esac; shift; done

@@ -43,3 +43,10 @@ mapping_out/
 
 # macOS AppleDouble files
 ._*
+
+# ---- local config (machine-specific paths) ----
+.cleavage.conf
+refs/
+env_local.sh
+*.orig
+*.bak

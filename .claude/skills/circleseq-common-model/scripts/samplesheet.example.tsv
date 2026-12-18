@@ -1,0 +1,3 @@
+run_accession	dataset	method	species	assembly	enzyme	model	flag	layout	fastq_1	fastq_2	sample_title
+HEK293-Target	250917	CIRCLE-seq	human	hg38	SpCas9	CIRCLEseq_SpCas9_hg38		PE	./Fastq/HEK293-Target_R1.fastq.gz	./Fastq/HEK293-Target_R2.fastq.gz	HEK293 target
+HEK293-NTC	250917	CIRCLE-seq	human	hg38	SpCas9	CIRCLEseq_SpCas9_hg38		PE	./Fastq/HEK293-NTC_R1.fastq.gz	./Fastq/HEK293-NTC_R2.fastq.gz	HEK293 NTC

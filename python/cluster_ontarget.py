@@ -64,7 +64,50 @@ def _auto_eps(X, k):
     return float(np.percentile(kd, 90))
 
 
-def cluster(X, min_cluster_size, min_samples, eps=None):
+def _assign_rest(X, fit_idx, fit_labels):
+    """サブサンプルで得たクラスタに、残り全点を最近傍重心で割り当てる。
+    各クラスタの半径(メンバ距離の95パーセンタイル)を超える点は noise(-1)。"""
+    from sklearn.neighbors import NearestNeighbors
+    labels = np.full(len(X), -1, dtype=np.int64)
+    labels[fit_idx] = fit_labels
+    cl = np.array([c for c in np.unique(fit_labels) if c != -1])
+    if len(cl) == 0:
+        return labels
+    Xf = X[fit_idx]
+    cents = np.vstack([Xf[fit_labels == c].mean(axis=0) for c in cl])
+    radii = np.array([np.percentile(
+        np.linalg.norm(Xf[fit_labels == c] - cents[i], axis=1), 95)
+        for i, c in enumerate(cl)])
+    radii = np.maximum(radii, 1e-6)
+    nn = NearestNeighbors(n_neighbors=1).fit(cents)
+    rest = np.setdiff1d(np.arange(len(X)), fit_idx, assume_unique=False)
+    # メモリを抑えるためブロック処理
+    for s0 in range(0, len(rest), 200_000):
+        blk = rest[s0:s0 + 200_000]
+        d, i = nn.kneighbors(X[blk])
+        d, i = d[:, 0], i[:, 0]
+        ok = d <= radii[i]
+        labels[blk[ok]] = cl[i[ok]]
+    return labels
+
+
+def cluster(X, min_cluster_size, min_samples, eps=None, max_points=0):
+    """max_points を超える場合はサブサンプルでフィットし、残りを最近傍割当。"""
+    if max_points and len(X) > max_points:
+        rng = np.random.default_rng(0)
+        fit_idx = rng.choice(len(X), size=max_points, replace=False)
+        LOG.info(f"クラスタリング: {len(X):,} 点 → {max_points:,} 点でフィットし "
+                 f"残りを最近傍クラスタ重心に割当")
+        sub_lab, method = _cluster_core(X[fit_idx], min_cluster_size,
+                                        min_samples, eps)
+        labels = _assign_rest(X, fit_idx, sub_lab)
+        n_cl = len([c for c in np.unique(labels) if c != -1])
+        LOG.info(f"  → {n_cl:,} クラスタ, noise={int((labels == -1).sum()):,}")
+        return labels, f"{method}+NNassign(fit={max_points})"
+    return _cluster_core(X, min_cluster_size, min_samples, eps)
+
+
+def _cluster_core(X, min_cluster_size, min_samples, eps=None):
     """
     密度ベースクラスタリング。背景はラベル -1(ノイズ)。
     戻り値: labels(np.ndarray), method(str)
@@ -229,14 +272,18 @@ def silhouette_safe(Z, labels):
         from sklearn.metrics import silhouette_score
         m = labels != -1
         if m.sum() > 2 and len(np.unique(labels[m])) >= 2:
-            return float(silhouette_score(Z[m], labels[m]))
+            # silhouette_score は O(n^2) なのでサブサンプルで近似
+            n = int(m.sum())
+            kw = {'sample_size': 20000, 'random_state': 0} if n > 20000 else {}
+            return float(silhouette_score(Z[m], labels[m], **kw))
     except Exception:
         pass
     return None
 
 
 # ───────────────────────── 安定性(サブサンプル) ─────────────────────────
-def stability(Z, on, min_cluster_size, min_samples, fracs, reps, seed):
+def stability(Z, on, min_cluster_size, min_samples, fracs, reps, seed,
+              max_points=0):
     """
     各 fraction でサブサンプル→再クラスタ→on-target再現率(on-targetクラスターに入る
     on-target 割合)の平均・標準偏差。低リードでの安定性を定量化。
@@ -252,7 +299,8 @@ def stability(Z, on, min_cluster_size, min_samples, fracs, reps, seed):
                 idx = np.arange(N)
             else:
                 idx = rng.choice(N, size=m, replace=False)
-            lab, _ = cluster(Z[idx], min_cluster_size, min_samples)
+            lab, _ = cluster(Z[idx], min_cluster_size, min_samples,
+                             max_points=max_points)
             oc, _ = pick_ontarget_cluster(lab, on[idx])
             if oc is None or on[idx].sum() == 0:
                 rec.append(0.0)
@@ -297,7 +345,8 @@ def run_mode(mode, X, meta, on, method_col, args, tag):
         Z = embed_common(X, meta, os.path.join(args.model, "model.h5"))
     else:
         Z = embed_perexp(X, meta, args.perexp_dim)
-    labels, cmethod = cluster(Z, args.min_cluster_size, args.min_samples, args.eps)
+    labels, cmethod = cluster(Z, args.min_cluster_size, args.min_samples,
+                              args.eps, args.max_cluster_points)
     oc_id, fallback = pick_ontarget_cluster(labels, on)
     P = pca2d(Z)
 
@@ -346,7 +395,7 @@ def run_mode(mode, X, meta, on, method_col, args, tag):
             summary["stability"] = stability(
                 Z, on, args.min_cluster_size, args.min_samples,
                 [float(x) for x in args.stability_fracs.split(",")],
-                args.stability_reps, args.seed)
+                args.stability_reps, args.seed, args.max_cluster_points)
         except Exception as e:
             LOG.warning(f"stability 計算に失敗（非致命）: {e}")
             summary["stability"] = None
@@ -386,6 +435,9 @@ def parse_args():
     p.add_argument("--min-cluster-size", type=int, default=25)
     p.add_argument("--min-samples", type=int, default=10)
     p.add_argument("--eps", type=float, default=None, help="DBSCAN eps(既定:自動)")
+    p.add_argument("--max-cluster-points", type=int, default=300000,
+                   help="この点数を超えたらサブサンプルでフィットし残りを最近傍割当"
+                        "(0=無効)。HDBSCAN は数百万点では実用的に停止する。")
     p.add_argument("--perexp-dim", type=int, default=16, help="perexp PCA 次元")
     p.add_argument("--stability", action="store_true", help="サブサンプル安定性を計算")
     p.add_argument("--stability-fracs", default="1.0,0.5,0.25,0.1")

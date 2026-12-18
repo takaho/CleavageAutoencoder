@@ -115,6 +115,10 @@ def parse_args() -> argparse.Namespace:
                    help='GUIDE-seq dsODN 配列。"auto" で BAM から自動検出。'
                         'circleseq では無視される。'
                         '例: TTAATTGAGTTGTCATATGTTAATAACGGT')
+    p.add_argument('--skip-groups', type=int, default=0,
+                   help='先頭から N グループをスキップ(分割実行用)')
+    p.add_argument('--max-groups', type=int, default=0,
+                   help='処理するグループ数の上限(0=無制限, 分割実行用)')
     p.add_argument('-o', '--output',      required=True,
                    help='出力プレフィックス (_meta.tsv / _features.npy を生成)')
     p.add_argument('--min-mapq',  type=int, default=20,
@@ -1248,7 +1252,17 @@ def main():
     n_extract_error = 0               # 特徴量抽出エラーのグループ数
     n_no_dsodn = 0                    # dsODN を含まないため除外したグループ数
 
+    _skip = max(0, int(getattr(args, 'skip_groups', 0) or 0))
+    _maxg = max(0, int(getattr(args, 'max_groups', 0) or 0))
+    _seen = 0            # イテレータが返した総グループ数
+    _reached_eof = True  # max-groups で打ち切った場合 False
     for read_name, reads in iter_read_groups(args.bam, read_stats=read_stats):
+        _seen += 1
+        if _seen <= _skip:
+            continue
+        if _maxg and (_seen - _skip) > _maxg:
+            _reached_eof = False
+            break
         n_groups += 1
         if n_groups % 50_000 == 0:
             logger.info(
@@ -1369,6 +1383,12 @@ def main():
     meta_df.insert(0, 'idx', range(len(meta_df)))   # features.npy の行インデックス
     out_tsv = args.output + '_meta.tsv'
     meta_df.to_csv(out_tsv, sep='\t', index=False)
+
+    # 分割実行用のチャンク情報
+    if _skip or _maxg:
+        with open(args.output + '.chunkinfo', 'w') as _f:
+            _f.write(f'skip={_skip}\nmax={_maxg}\nseen={_seen}\n'
+                     f'processed={n_groups}\neof={1 if _reached_eof else 0}\n')
 
     # ── パラメータ JSON ────────────────────────────────────────────────────
     if args.params_file:
