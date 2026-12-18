@@ -260,7 +260,8 @@ def fig_clusters(cluster_dir, outdir, figures, exclude=()):
 
 # ---------------------------------------------------------------- 4. parapeak
 def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
-              sites=None, ot_window=1000, controls=()):
+              sites=None, ot_window=1000, controls=(),
+              min_fold=0.0, min_pileup=0.0):
     samples = sorted(d for d in glob.glob(os.path.join(peak_root, '*'))
                      if os.path.isdir(d)
                      and not _excluded(os.path.basename(d), exclude))
@@ -281,7 +282,10 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
             # site 列に頼らず、同定済み on-target 座標との重なりで判定する
             if sites:
                 qc = 'q_nb' if 'q_nb' in d.columns else 'q_z'
-                dq = d[d[qc] < qthr]
+                keep = ((d[qc] < qthr)
+                        & (d['fold_enrichment'] >= min_fold)
+                        & (d['pileup'] >= min_pileup))
+                dq = d[keep]
                 is_ot = pd.Series(False, index=dq.index)
                 for si in sites:
                     if not si['chrom']:
@@ -294,13 +298,16 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
                           & (d['start'] < hi)]
                     if len(m):
                         b = m.loc[m[qc].idxmin()]
+                        ok = bool(b[qc] < qthr
+                                  and b['fold_enrichment'] >= min_fold
+                                  and b['pileup'] >= min_pileup)
                         ot_rows.append(dict(
                             sample=name, grna=si['grna'],
                             locus=f"{si['chrom']}:{si['cut']:,}",
                             summit=int(b['summit']), pileup=float(b['pileup']),
                             fold=float(b['fold_enrichment']), q=float(b[qc]),
-                            detected=bool(b[qc] < qthr)))
-                        n_on += int(b[qc] < qthr)
+                            detected=ok))
+                        n_on += int(ok)
                     else:
                         ot_rows.append(dict(
                             sample=name, grna=si['grna'],
@@ -315,7 +322,9 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
                 qcol = 'q_z'
             d['_q'] = d[qcol]
             qcols[name] = qcol
-            n_q = int((d['_q'] < qthr).sum())
+            n_q = int(((d['_q'] < qthr)
+                       & (d['fold_enrichment'] >= min_fold)
+                       & (d['pileup'] >= min_pileup)).sum())
             manh[name] = d[['chrom', 'summit', '_q', 'fold_enrichment']]
         if os.path.exists(sig):
             d = pd.read_csv(sig, sep='\t')
@@ -329,6 +338,9 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
     summary = pd.DataFrame(rows)
     summary.to_csv(os.path.join(outdir, 'peak_summary.tsv'), sep='\t', index=False)
 
+    thr_txt = f'q<{qthr}'
+    if min_fold: thr_txt += f', fold>={min_fold:g}'
+    if min_pileup: thr_txt += f', pileup>={min_pileup:g}'
     nS = len(summary)
     labels = [f"{r['sample']}\n(control)" if r['role'] == 'control' else r['sample']
               for _, r in summary.iterrows()]
@@ -342,9 +354,9 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
     ax.bar(x - w, summary['peaks'], width=w, color='#DCE2EA',
            label='all peaks called')
     ax.bar(x, summary['off_target_regions'], width=w, color=PALETTE[0],
-           label=f'off-target (q<{qthr})')
+           label=f'off-target ({thr_txt})')
     ax.bar(x + w, np.maximum(summary['on_target_regions'], 0), width=w,
-           color=FLAG_COLOR['in'], label=f'on-target (q<{qthr})')
+           color=FLAG_COLOR['in'], label=f'on-target ({thr_txt})')
     for i, r in summary.iterrows():
         ax.text(i + w, max(r['on_target_regions'], 0.5) * 1.3,
                 str(r['on_target_regions']), ha='center', fontsize=7,
@@ -352,7 +364,8 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
     ax.set_yscale('symlog'); ax.set_ylim(bottom=0)
     ax.set_xticks(x); ax.set_xticklabels(labels, rotation=18, ha='right', fontsize=7.5)
     ax.set_ylabel('number of peaks (genomic regions)')
-    ax.set_title('(a) peaks classified by this pipeline', fontsize=10)
+    ax.set_title(f'(a) peaks classified by this pipeline  [{thr_txt}]',
+                 fontsize=9.5)
     ax.legend(fontsize=7, loc='upper left'); ax.grid(alpha=.2, axis='y')
 
     # (b) on-target 部位の検出数 n/N
@@ -375,6 +388,7 @@ def fig_peaks(peak_root, chrom_sizes, outdir, figures, qthr, exclude=(),
     ax.grid(alpha=.2, axis='y')
 
     _save(fig, os.path.join(outdir, 'f6_peak_counts.png'), figures,
+          f'判定基準: {thr_txt}。'
           '(a) 本パイプラインが分類したピーク(ゲノム領域)の数。'
           '灰=parapeak が呼んだ全ピーク、青=有意かつ on-target 座標から外れる領域'
           f'(off-target 候補)、赤=有意かつ on-target 座標 ±{ot_window}bp と重なる領域。'
@@ -513,7 +527,7 @@ def fig_ontarget(out, model, odir, figures, args, exclude, sites, op):
 
 
 # ---------------------------------------------------------------- HTML
-def write_index(report_root, per_model):
+def write_index(report_root, per_model, thresholds=None):
     parts = ["""<!doctype html><html lang="ja"><meta charset="utf-8">
 <title>CIRCLE-seq 250917 共通モデル解析</title>
 <style>
@@ -521,6 +535,9 @@ def write_index(report_root, per_model):
 @media (prefers-color-scheme:dark){:root{--fg:#e8e8e8;--mut:#a0a0a0;--bd:#333;--bg:#141414}}
 body{font-family:-apple-system,"Hiragino Sans",sans-serif;max-width:1040px;
 margin:0 auto;padding:32px 20px;color:var(--fg);background:var(--bg);line-height:1.7}
+.thr{border:1px solid var(--bd);border-left:4px solid #E45756;border-radius:6px;
+padding:.7em 1em;margin:1.2em 0;font-size:.9rem}
+.thr code{background:rgba(128,128,128,.14);padding:.1em .35em;border-radius:3px}
 h1{font-size:1.5rem;border-bottom:2px solid var(--bd);padding-bottom:.4em}
 h2{font-size:1.2rem;margin-top:2.4em;border-left:4px solid #4C78A8;padding-left:.5em}
 figure{margin:1.6em 0;padding-bottom:1.2em;border-bottom:1px solid var(--bd)}
@@ -530,6 +547,15 @@ table{border-collapse:collapse;font-size:.86rem;margin:1em 0}
 th,td{border:1px solid var(--bd);padding:4px 10px;text-align:right}
 th:first-child,td:first-child{text-align:left}
 </style><body><h1>CIRCLE-seq 250917 共通モデル解析</h1>"""]
+    if thresholds:
+        rows = ''.join(f'<li>{html.escape(k)}: <code>{html.escape(str(v))}</code></li>'
+                       for k, v in thresholds.items())
+        parts.append('<div class="thr"><b>判定基準</b>'
+                     '<ul style="margin:.4em 0 0 1.1em;padding:0">' + rows + '</ul>'
+                     '<div style="margin-top:.5em;color:var(--mut)">'
+                     'ピークを有意と見なす条件。fold / pileup のしきい値は'
+                     '実験由来の弱い背景ピークを落とすための任意設定で、'
+                     '値を変えると下表の領域数と検出数 n/N が変わる。</div></div>')
     for model, (figs, summary) in per_model.items():
         parts.append(f'<h2>{html.escape(model)}</h2>')
         if summary is not None and len(summary):
@@ -568,6 +594,10 @@ def main():
     ap.add_argument('--rescan-ontarget', action='store_true',
                     help='on-target 座標のキャッシュを無視して再走査する')
     ap.add_argument('--no-ontarget', action='store_true')
+    ap.add_argument('--min-fold', type=float, default=0.0,
+                    help='fold enrichment の下限(例 10 で 10倍以上のみ採用)')
+    ap.add_argument('--min-pileup', type=float, default=0.0,
+                    help='pileup(重複除去後の断片数)の下限')
     ap.add_argument('--ot-window', type=int, default=1000,
                     help='ピークを on-target と見なす切断点からの距離 bp')
     ap.add_argument('--exclude', nargs='*', default=['Undetermined*'],
@@ -609,7 +639,7 @@ def main():
                                  [f'refs/{asm}/genome.fa.fai'])
         summary = fig_peaks(os.path.join(out, 'parapeak', model), sizes,
                             odir, figs, a.qvalue, a.exclude, sites, a.ot_window,
-                            a.controls)
+                            a.controls, a.min_fold, a.min_pileup)
         if sites:
             try:
                 fig_ontarget(out, model, odir, figs, a, a.exclude, sites, op_mod)
@@ -617,7 +647,13 @@ def main():
                 print(f'  on-target 図を生成できません: {e}')
         per_model[model] = (figs, summary)
 
-    write_index(report_root, per_model)
+    thr = {'q 値 (negative binomial)': f'< {a.qvalue}',
+           'fold enrichment': (f'>= {a.min_fold:g}' if a.min_fold else '制限なし'),
+           'pileup (重複除去後の断片数)': (f'>= {a.min_pileup:g}' if a.min_pileup else '制限なし'),
+           'on-target 判定窓': f'切断点 ±{a.ot_window} bp',
+           'on-target リード図の範囲': f'±{a.flank} bp',
+           '対照サンプル': ' '.join(a.controls) if a.controls else '指定なし'}
+    write_index(report_root, per_model, thr)
 
 
 if __name__ == '__main__':
