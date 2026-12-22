@@ -50,3 +50,18 @@ refs/
 env_local.sh
 *.orig
 *.bak
+
+# ---- local build / scratch ----
+.pylibs/
+.tmp/
+.tmp_install/
+bin/
+out250917/
+out_pilot/
+manuscript/figures/
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.synctex.gz

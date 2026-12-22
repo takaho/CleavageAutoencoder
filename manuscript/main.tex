@@ -1,0 +1,139 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage{graphicx,booktabs,amsmath,authblk,url,xcolor}
+\usepackage[margin=1in]{geometry}
+\usepackage[numbers,sort&compress]{natbib}
+\input{citation-style}          % \rc{} と \showcitestrue/false
+
+% 未確定箇所。\showtodofalse で消える。最終版では 0 件にする。
+\newif\ifshowtodo \showtodotrue
+\newcommand{\td}[1]{\ifshowtodo\textcolor{red}{[#1]}\fi}
+
+\title{A method- and nuclease-agnostic autoencoder framework for
+       genome-wide profiling of CRISPR cleavage sites}
+\author[1]{Takaho A. Endo}
+\affil[1]{RIKEN \td{所属の正式表記}}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\td{最後に書く。結果が出てから、数値を入れて200語程度で。}
+\end{abstract}
+
+\section{Introduction}
+
+\td{論旨:}
+\begin{itemize}
+\item 細胞内法(GUIDE-seq~\rc{tsai2015guideseq}, DISCOVER-seq~\rc{wienert2019discoverseq})と
+      生化学的法(CIRCLE-seq~\rc{tsai2017circleseq}, SITE-seq~\rc{cameron2017siteseq},
+      Digenome-seq~\rc{kim2015digenome}, CHANGE-seq~\rc{lazzarotto2020changeseq})は
+      それぞれ専用の解析パイプラインを持ち、結果を横断比較しにくい。
+\item 既存の解析は、候補部位を gRNA との配列類似性で絞り込む段階を含むことが多い
+      (Cas-OFFinder~\rc{bae2014casoffinder}, CFD~\rc{doench2016sgrna},
+      CRISPOR~\rc{concordet2018crispor})。この前提は、
+      \textbf{類似性の低い部位での切断を構造的に見落とす}。
+\item 本研究は、リード対の配置そのものを特徴量とし、
+      配列類似性を候補選抜に使わない共通オートエンコーダモデルを提案する。
+\end{itemize}
+
+\section{Results}
+
+\subsection{A common latent model across protocols and nucleases}
+\td{設計の説明。特徴量503次元(リード対距離ヒストグラム2本 + GC\% + gRNAスコア)、
+    潜在16次元。酵素ごとの PAM 解決を run 単位で行うことで、
+    1つのモデルに CIRCLE-seq と GUIDE-seq、SpCas9 と Cas12a を混在できる。}
+\td{Figure 1: パイプライン概要図}
+
+\subsection{On-target sites are recovered without relying on metadata}
+公開 GUIDE-seq データ(\rc{tsai2015guideseq})には使用 gRNA の注釈が
+SRA 上に存在しない。11 本の gRNA について hg38 を全走査したところ、
+いずれもゲノム内で一意の完全一致部位をもち、すべて NGG PAM を伴っていた。
+各 run の on-target 部位におけるリード数から使用 gRNA を推定した結果、
+38 run すべてに割り当てが得られ、最良候補と次点の比は最大で
+$1.8\times10^{4}$ に達した。
+\td{Figure 2 / Table 1 として整形。VEGFA site1 と site3 が 174 bp しか
+    離れていない点も明記する(比が 1.4 倍程度に留まる run がある)。}
+
+\subsection{Off-target sites without gRNA sequence similarity}
+\td{\textbf{主張1。} Tsai 2017 の in silico 予測一覧
+    (references/nmeth4278\_table\_s1\_insilico\_offtargets.tsv)を対照とし、
+    配列類似性ベースの予測が拾えなかった有意部位を本手法が検出できることを示す。
+    検出部位のミスマッチ数分布を、予測側の閾値と重ねて提示。}
+
+\subsection{CIRCLE-seq and GUIDE-seq under a single model}
+\td{\textbf{主張2。} EMX1 を対象に、CIRCLE-seq(酵素あり3・対照3)と
+    GUIDE-seq 3 を1つの共通モデルに入れた潜在空間を示す。
+    手法間で潜在分布が重なること、on-target が同一クラスタに収束することを示す。}
+
+\subsection{Nuclease-agnostic handling}
+\td{\textbf{主張3。} SpCas9 (NGG, 3') と Cas12a (TTTV, 5') を
+    run 単位の PAM 解決で同一モデルに収容。Cas12a は GUIDE-seq のみ
+    (CIRCLE-seq のデータは存在しない)\rc{kleinstiver2016cpf1}。
+    データ取得後に記述。}
+
+\subsection{Quantitative evaluation of cleavage}
+\td{\textbf{主張4。} 重複除去後の断片数(pileup)と fold enrichment による
+    定量。酵素なし対照との比較で特異性を示す。}
+
+\subsection{Limitations}
+\td{\textbf{欠点1: 深度依存。} 低深度の run では on-target すら検出できない。
+    深度と検出数の関係を図示する。}
+\td{\textbf{欠点2: 過剰検出。} サンプルによっては off-target 候補が
+    数千領域に及ぶ。BINDS122 の対照サンプルでは 803 領域が有意となった。
+    pileup 閾値で緩和できることを示す(閾値なし→9/12 が対照でも検出される)。}
+
+\section{Discussion}
+\td{結果が出てから。}
+
+\section{Methods}
+
+\subsection{Public data}
+\td{Tsai 2015/2017 の run 一覧と、GUIDE-seq の gRNA 推定手順。
+    アクセッション一覧は Supplementary Table。}
+
+\subsection{Read processing and alignment}
+Reads were trimmed with cutadapt~\rc{martin2011cutadapt} and aligned to
+hg38 with Bowtie 2~\rc{langmead2012bowtie2} in local mode.
+Alignments were handled with SAMtools~\rc{danecek2021samtools}.
+Regions in the ENCODE blacklist v2~\rc{amemiya2019blacklist} were excluded.
+\td{バージョンを入れる。}
+
+\subsection{Feature construction and the common autoencoder}
+\td{503次元の内訳、学習条件(epoch 100, batch 128, lr 1e-3, latent 16)。}
+The autoencoder was implemented in PyTorch~\rc{paszke2019pytorch}
+following the principle of learning low-dimensional codes with a narrow
+central layer~\rc{hinton2006reducing}.
+
+\subsection{Latent-space clustering}
+Clustering used HDBSCAN~\rc{campello2013hdbscan,mcinnes2017hdbscan},
+falling back to DBSCAN~\rc{ester1996dbscan} when unavailable, as
+implemented in scikit-learn~\rc{pedregosa2011sklearn}.
+Because HDBSCAN does not scale to the number of read pairs involved,
+the model was fitted on a subsample of \td{N} points and the remaining
+points were assigned to the nearest cluster centroid.
+\td{サブサンプル数とその妥当性(合成データでの復元)を記述。}
+
+\subsection{Peak calling and statistics}
+Peaks were called with parapeak 0.4.0, which models background counts with
+a negative binomial distribution and corrects for GC content.
+Multiple testing was controlled with the Benjamini--Hochberg
+procedure~\rc{benjamini1995fdr} at a false discovery rate of \td{0.01}.
+\td{pileup 閾値の根拠(対照が 0/12 になり、target 4本は 9/12 を維持)。}
+Numerical work used NumPy~\rc{harris2020numpy} and
+figures were produced with matplotlib~\rc{hunter2007matplotlib}.
+
+\subsection{On-target site definition}
+\td{gRNA からゲノムを走査し、PAM 一致位置を切断点とする手順。
+    spacer 長 19--22 nt の揺れに対し PAM 位置を $\pm3$ まで探索すること。}
+
+\section*{Data availability}
+\td{再解析した公開データのアクセッション。}
+
+\section*{Code availability}
+\url{https://github.com/takaho/CleavageAutoencoder}
+
+\bibliographystyle{unsrtnat}
+\bibliography{references}
+\end{document}
