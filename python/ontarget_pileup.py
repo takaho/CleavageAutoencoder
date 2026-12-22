@@ -67,16 +67,40 @@ def locate(grnas, fasta, fai=None, pam='NGG', main_only=True):
                 vs.append(sp[-L:])
         cands.append((name, sp, vs))
     hits = {name: [] for name, _ in grnas}
+    # 全 gRNA x 両鎖を1本の正規表現にまとめ、染色体あたり1パスで走査する
+    import re as _re
+    lut = {}
+    for name, sp, vs in cands:
+        for vi, v in enumerate(vs):
+            for strand, sq in (('+', v), ('-', rc(v))):
+                lut.setdefault(sq, []).append((name, v, strand, vi))
+    # pyahocorasick があれば単一オートマトンで走査(ゲノム全体で数十秒)
+    try:
+        import ahocorasick
+        _A = ahocorasick.Automaton()
+        for k in lut:
+            _A.add_word(k, k)
+        _A.make_automaton()
+    except Exception:
+        _A = None
+    big = (None if _A is not None else
+           _re.compile('|'.join(_re.escape(k) for k in sorted(lut, key=len, reverse=True))))
     for c in chroms:
         seq = f.fetch(c).upper()
+        found = {}
+        if _A is not None:
+            for end, k in _A.iter(seq):
+                found.setdefault(k, []).append(end - len(k) + 1)
+        else:
+            for m in big.finditer(seq):
+                found.setdefault(m.group(0), []).append(m.start())
         for name, sp, vs in cands:
             if hits[name]:
                 continue
             for v in vs:
                 L = len(v)
                 for strand, sq in (('+', v), ('-', rc(v))):
-                    i = seq.find(sq)
-                    while i != -1:
+                    for i in found.get(sq, []):
                         # spacer 長が 19/20/21 と揺れるため PAM 位置を ±1 まで探す
                         best = None
                         for off in (0, 1, 2, 3, -1):
@@ -97,7 +121,6 @@ def locate(grnas, fasta, fai=None, pam='NGG', main_only=True):
                             grna=name, spacer=v, chrom=c, start=i, end=i + L,
                             strand=strand, pam=best[0], pam_ok=best[1],
                             cut=best[2], pam_offset=best[3]))
-                        i = seq.find(sq, i + 1)
                 if hits[name]:
                     break
     rows = []
@@ -131,9 +154,21 @@ def collect(bam, sites, flank):
     af = pysam.AlignmentFile(bam, 'rb')
     indexed = False
     try:
-        indexed = af.has_index() and af.header.get('HD', {}).get('SO') == 'coordinate'
+        # ヘッダに @HD が複数あると to_dict() が落ちるのでテキストから読む
+        so = ''
+        for ln in str(af.text or '').split('\n'):
+            if ln.startswith('@HD'):
+                for f in ln.split('\t'):
+                    if f.startswith('SO:'):
+                        so = f[3:].strip()
+                if so:
+                    break
+        indexed = bool(af.has_index()) and so == 'coordinate'
     except Exception:
-        indexed = False
+        try:
+            indexed = bool(af.has_index())
+        except Exception:
+            indexed = False
 
     def take(r):
         if r.is_unmapped or r.reference_name not in wins:

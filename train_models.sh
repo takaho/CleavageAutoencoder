@@ -139,6 +139,10 @@ for model in $models; do
     [ -z "$proto" ] && proto="$PROTO_CLI"
     [ -z "$cas" ] && cas="$CAS_CLI"      # targets 無指定なら CLI の --cas-offinder
     pam="$(tget "$run" pam)"; [ -z "$pam" ] && pam="$PAM_CLI"
+    # run 単位の酵素/PAM側(targets.tsv の enzyme, pam_side 列)。
+    # 1つの共通モデルに SpCas9 と Cas12a を混在させられる。
+    enz="$(tget "$run" enzyme)"; [ -z "$enz" ] && enz="$model"
+    pside="$(tget "$run" pam_side)"
     if [ "$DRY_RUN" -eq 0 ] && [ ! -s "$bam" ]; then
       echo "  [skip] $run : BAM 不在 $bam"; continue
     fi
@@ -162,8 +166,9 @@ for model in $models; do
         NS_TEMP=1
       fi
       cmd="python3 '$PYDIR/make_ae_input.py' -i '$nsbam' -g '$genome' --grna '$grna' --protocol '${proto:-circleseq}' -o '$outp'"
-      cmd="$cmd --enzyme '$model'"                 # PAM既定の解決に model 名を使用
+      cmd="$cmd --enzyme '$enz'"                   # run 単位。無ければ model 名
       [ -n "$pam" ]    && cmd="$cmd --pam '$pam'"
+      [ -n "$pside" ] && cmd="$cmd --pam-side '$pside'"
       [ -n "$OT_METHOD" ] && cmd="$cmd --ot-method $OT_METHOD"
       [ -n "$cas" ]    && cmd="$cmd --cas-offinder '$cas'"
       [ -n "$GAPMAX" ] && cmd="$cmd --gap-max $GAPMAX"
