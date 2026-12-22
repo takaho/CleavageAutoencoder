@@ -1,0 +1,27 @@
+% citation-style.tex — 引用の扱いを1か所にまとめる。
+%
+% 方針: \cite を落としても文が成立するように書く。
+%   雑誌によっては参考文献数に上限があるため、引用を削っても
+%   「手法名が本文に残る」状態にしておく。
+%
+%   良い例:  the Benjamini--Hochberg procedure~\rc{benjamini1995fdr}
+%            → \cite を消しても "the Benjamini--Hochberg procedure" で通る
+%   悪い例:  the procedure of~\cite{benjamini1995fdr}
+%            → \cite を消すと "the procedure of" で文が壊れる
+%   悪い例:  \citet{benjamini1995fdr} showed that ...
+%            → 引用が主語になっており削除できない
+%
+% 使い方: 本文では \cite ではなく \rc{key} を使う。
+%   \showcitesfalse にすると \rc の出力が一斉に消える。
+%   そのうえで文章を読み直し、意味が通ることを確認する。
+
+\newif\ifshowcites
+\showcitestrue                      % ← \showcitesfalse で全 \rc を抑制
+
+\newcommand{\rc}[1]{\ifshowcites\cite{#1}\fi}
+
+% 引用を省略できない箇所(その文献そのものを論じる場合)は \cite を直接使う。
+% 例: 本研究は CIRCLE-seq \cite{tsai2017circleseq} のデータを再解析した。
+%     ここは文献番号が落ちても文意は残るので \rc でよい。
+%     一方 "Tsai らは〜と報告した \cite{...}" のように著者名を本文に出す場合は
+%     名前が残るので、やはり \rc で問題ない。
