@@ -92,15 +92,34 @@
 
 
 @article{cameron2017siteseq,
-  author  = {Cameron, Peter and Fuller, Chris K. and Donohoue, Paul D. and others},
+  author  = {Cameron, Peter and Fuller, Chris K. and Donohoue, Paul D. and
+             Jones, Brittnee N. and Thompson, Matthew S. and Carter, Matthew M. and
+             Gradia, Scott and Vidal, Bastien and Garner, Elizabeth and
+             Slorach, Euan M. and Lau, Elaine and Banh, Lynda M. and
+             Lied, Alexandra M. and Edwards, Leslie S. and Settle, Alexander H. and
+             Capurso, Daniel and Llaca, Victor and Deschamps, St{\'e}phane and
+             Cigan, Mark and Young, Joshua K. and May, Andrew P.},
   title   = {Mapping the genomic landscape of {CRISPR-Cas9} cleavage},
   journal = {Nature Methods},
   year    = {2017},
   volume  = {14},
   number  = {6},
   pages   = {600--606},
-  doi     = {10.1038/nmeth.4284},
-  note    = {TODO: 著者全員の氏名を出版社ページで確認}
+  doi     = {10.1038/nmeth.4284}
+}
+
+@article{kim2015digenome,
+  author  = {Kim, Daesik and Bae, Sangsu and Park, Jeongbin and Kim, Eunji and
+             Kim, Seokjoong and Yu, Hye Ryeong and Hwang, Jinha and
+             Kim, Jong-Il and Kim, Jin-Soo},
+  title   = {{Digenome-seq}: genome-wide profiling of {CRISPR-Cas9} off-target
+             effects in human cells},
+  journal = {Nature Methods},
+  year    = {2015},
+  volume  = {12},
+  number  = {3},
+  pages   = {237--243},
+  doi     = {10.1038/nmeth.3284}
 }
 
 % ===================== Cas12a / Cpf1 =====================
@@ -131,6 +150,19 @@
   number  = {8},
   pages   = {869--874},
   doi     = {10.1038/nbt.3620}
+}
+
+@article{kim2016cpf1specificity,
+  author  = {Kim, Daesik and Kim, Jungeun and Hur, Junho K. and
+             Been, Kyung Wook and Yoon, Sun-heui and Kim, Jin-Soo},
+  title   = {Genome-wide analysis reveals specificities of {Cpf1} endonucleases
+             in human cells},
+  journal = {Nature Biotechnology},
+  year    = {2016},
+  volume  = {34},
+  number  = {8},
+  pages   = {863--868},
+  doi     = {10.1038/nbt.3609}
 }
 
 % ===================== in silico 予測・ガイド設計 =====================
@@ -207,8 +239,32 @@
   title   = {Twelve years of {SAMtools} and {BCFtools}},
   journal = {GigaScience},
   year    = {2021},
-  doi     = {10.1093/gigascience/giab008},
-  note    = {TODO: volume/article number を確認(giab008)}
+  volume  = {10},
+  pages   = {giab008},
+  doi     = {10.1093/gigascience/giab008}
+}
+
+@article{langmead2012bowtie2,
+  author  = {Langmead, Ben and Salzberg, Steven L.},
+  title   = {Fast gapped-read alignment with {Bowtie} 2},
+  journal = {Nature Methods},
+  year    = {2012},
+  volume  = {9},
+  number  = {4},
+  pages   = {357--359},
+  doi     = {10.1038/nmeth.1923}
+}
+
+@article{martin2011cutadapt,
+  author  = {Martin, Marcel},
+  title   = {Cutadapt removes adapter sequences from high-throughput
+             sequencing reads},
+  journal = {EMBnet.journal},
+  year    = {2011},
+  volume  = {17},
+  number  = {1},
+  pages   = {10--12},
+  doi     = {10.14806/ej.17.1.200}
 }
 
 % ===================== 機械学習 =====================
@@ -221,6 +277,71 @@
   number  = {11},
   pages   = {205},
   doi     = {10.21105/joss.00205}
+}
+
+@article{hinton2006reducing,
+  author  = {Hinton, G. E. and Salakhutdinov, R. R.},
+  title   = {Reducing the dimensionality of data with neural networks},
+  journal = {Science},
+  year    = {2006},
+  volume  = {313},
+  number  = {5786},
+  pages   = {504--507},
+  doi     = {10.1126/science.1127647}
+}
+
+@article{pedregosa2011sklearn,
+  author  = {Pedregosa, Fabian and Varoquaux, Ga{\"e}l and Gramfort, Alexandre and
+             Michel, Vincent and Thirion, Bertrand and Grisel, Olivier and
+             Blondel, Mathieu and Prettenhofer, Peter and Weiss, Ron and
+             Dubourg, Vincent and Vanderplas, Jake and Passos, Alexandre and
+             Cournapeau, David and Brucher, Matthieu and Perrot, Matthieu and
+             Duchesnay, {\'E}douard},
+  title   = {Scikit-learn: Machine learning in {Python}},
+  journal = {Journal of Machine Learning Research},
+  year    = {2011},
+  volume  = {12},
+  pages   = {2825--2830}
+}
+
+@inproceedings{paszke2019pytorch,
+  author    = {Paszke, Adam and Gross, Sam and Massa, Francisco and
+               Lerer, Adam and Bradbury, James and Chanan, Gregory and
+               Killeen, Trevor and Lin, Zeming and Gimelshein, Natalia and
+               Antiga, Luca and Desmaison, Alban and K{\"o}pf, Andreas and
+               Yang, Edward and DeVito, Zach and Raison, Martin and
+               Tejani, Alykhan and Chilamkurthy, Sasank and Steiner, Benoit and
+               Fang, Lu and Bai, Junjie and Chintala, Soumith},
+  title     = {{PyTorch}: An imperative style, high-performance deep learning
+               library},
+  booktitle = {Advances in Neural Information Processing Systems 32},
+  year      = {2019},
+  note      = {arXiv:1912.01703}
+}
+
+@inproceedings{ester1996dbscan,
+  author    = {Ester, Martin and Kriegel, Hans-Peter and Sander, J{\"o}rg and
+               Xu, Xiaowei},
+  title     = {A density-based algorithm for discovering clusters in large
+               spatial databases with noise},
+  booktitle = {Proceedings of the Second International Conference on Knowledge
+               Discovery and Data Mining ({KDD}-96)},
+  year      = {1996},
+  pages     = {226--231},
+  publisher = {AAAI Press}
+}
+
+@inproceedings{campello2013hdbscan,
+  author    = {Campello, Ricardo J. G. B. and Moulavi, Davoud and Sander, Joerg},
+  title     = {Density-based clustering based on hierarchical density estimates},
+  booktitle = {Advances in Knowledge Discovery and Data Mining ({PAKDD} 2013),
+               Part {II}},
+  series    = {Lecture Notes in Artificial Intelligence},
+  volume    = {7819},
+  year      = {2013},
+  pages     = {160--172},
+  publisher = {Springer},
+  doi       = {10.1007/978-3-642-37456-2_14}
 }
 
 % ===================== 関連プロトコル =====================

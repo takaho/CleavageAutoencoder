@@ -1,30 +1,29 @@
 # references.bib の残作業
 
-収録済みはすべて PMC / PubMed / 出版社ページで**実際に確認した**書誌情報のみ。
-推測で巻号を埋めていない。以下は未収録または未確認。
+収録はすべて **PDF 実体 / PMC / 出版社ページで実際に確認した**書誌情報のみ。
+推測で巻号を埋めていない。
 
-## 未確認(bib に note で TODO を記載済み)
-| 項目 | 状況 |
-|---|---|
-| Danecek 2021 SAMtools | DOI `10.1093/gigascience/giab008` は確定。巻号・論文番号が未取得(arXiv 版には記載なし) |
-| Cameron 2017 SITE-seq | 巻号頁 `14(6):600-606` と DOI `10.1038/nmeth.4284` は確定。**著者全員の氏名が未取得**(PubMed/Springer とも et al. 表示) |
+## 残り1件
+- **Benjamini & Hochberg 1995**, Controlling the false discovery rate,
+  *J R Stat Soc B* 57(1):289–300, doi `10.1111/j.2517-6161.1995.tb02031.x`
+  → PDF 未取得。parapeak の FDR 補正の出典として必要。
 
-## 未収録(これから収集)
-- Langmead & Salzberg 2012, Bowtie 2, Nat Methods — PMC3322381 は本文のみで書誌ヘッダなし
-- Kim et al. 2016, Cpf1 の特異性解析, Nat Biotechnol, `10.1038/nbt.3609` — Nature のページが取得不可
-- Kim et al. 2015, Digenome-seq, Nat Methods
-- Pedregosa et al. 2011, scikit-learn, JMLR
-- Paszke et al. 2019, PyTorch, NeurIPS
-- Martin 2011, cutadapt, EMBnet.journal
-- Hinton & Salakhutdinov 2006, Reducing the dimensionality of data with neural networks, Science
-- Benjamini & Hochberg 1995, FDR, J R Stat Soc B
-- Ester et al. 1996, DBSCAN, KDD
-- Campello et al. 2013, HDBSCAN(density-based clustering の原著)
+## 確認で判明した誤り(記憶で書いていたら間違えていたもの)
+| 項目 | 誤 | 正 |
+|---|---|---|
+| Cas-OFFinder の DOI | `10.1093/bioinformatics/btt764` | `10.1093/bioinformatics/btu048` |
+| DISCOVER-seq の DOI | `10.1126/science.aax9023` | `10.1126/science.aav9023` |
+| CRISPOR と思った PMC6182299 | CRISPOR | Canver 2018 のプロトコル論文(別物) |
 
-## 取得できなかった経路
-- `api.crossref.org` — この実行環境では 403(許可ドメイン外)
-- `www.nature.com` — WebFetch が client_error を返す
-- `pubmed.ncbi.nlm.nih.gov` — ページにより本文が返らないことがある
-
-**有効だった経路**: PMC(`pmc.ncbi.nlm.nih.gov`)、`link.springer.com`、
-`joss.theoj.org`、`genomebiology.biomedcentral.com`、Harvard DASH の PDF。
+## PDF の取得元
+`references/` に実体あり。本文からの抽出で確定した値:
+- SAMtools: GigaScience **10**, 2021, giab008(表紙 "GigaScience, 10, 2021, 1–4")
+- SITE-seq: 著者 **21名**を本文から取得
+- Bowtie 2: Nat Methods **9(4):357–359**
+- Kim 2016 Cpf1: Nat Biotechnol **34(8):863–868**
+- Digenome-seq: Nat Methods **12(3):237–243**
+- Hinton & Salakhutdinov: Science **313(5786):504–507**
+- scikit-learn: JMLR **12:2825–2830**
+- DBSCAN: KDD-96 **226–231**(PDF 6頁、226 始まり)
+- HDBSCAN 原著: PAKDD 2013 Part II, LNAI **7819, 160–172**
+- cutadapt: EMBnet.journal **17(1):10–12**
