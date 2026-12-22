@@ -7,7 +7,8 @@
 | `guides_tsai.tsv` | Tsai 2015/2017 で使われた 11 本の gRNA スペーサー |
 | `ontarget_sites_tsai.tsv` | 上記を hg38 全走査して得た on-target 座標。11 本とも**ゲノム内で一意かつ NGG PAM** |
 | `guideseq_assignment.tsv` | GUIDE-seq 38 run がどの gRNA を使ったかを、on-target シグナルから推定した結果 |
-| `fetch_sra.sh` | SRA からの取得(**ユーザーのターミナルで実行**。Claude の実行環境からは NCBI/ENA に到達できない) |
+| `fetch_sra.sh` | SRA からの取得: `prefetch` + `fasterq-dump`(**ユーザーのターミナルで実行**) |
+| `sra_urls.sh` | ENA Portal API でアクセッション→FASTQ 直リンク/MD5 を引く(同上) |
 | `run_public.sh` | 共通モデル解析の実行(train→cluster→parapeak→report) |
 
 ## GUIDE-seq の gRNA 推定
@@ -31,3 +32,32 @@ bash manuscript/analysis/run_public.sh --model EMX1_hg38 \
 
 `targets_*.tsv` の `role`(target/control)、`enzyme`、`pam`、`pam_side` 列により、
 1 つのモデルに CIRCLE-seq と GUIDE-seq、SpCas9 と Cas12a(TTTV, 5prime)を混在できる。
+
+
+## FASTQ の取得
+
+`fasterq-dump` は変換中に **最終 FASTQ の 7〜10 倍**の一時領域を使う。既定の `$TMPDIR`
+(多くは `/tmp`)が小さいと途中で落ちるため、`--temp` で大きいディスクを明示する。
+
+```bash
+# まず所要容量だけ見積もる
+bash manuscript/analysis/fetch_sra.sh --out /Volumes/Analysis/public/Fastq \
+     --temp /Volumes/Analysis/tmp --dry-run \
+     SRR30589043 SRR27922569 SRR27922570 SRR27922571 SRR27922572
+
+# 本実行(中断しても再開できる。既存 FASTQ の run は飛ばす)
+bash manuscript/analysis/fetch_sra.sh --out /Volumes/Analysis/public/Fastq \
+     --temp /Volumes/Analysis/tmp --threads 16 \
+     SRR30589043 SRR27922569 SRR27922570 SRR27922571 SRR27922572
+```
+
+- `prefetch` は中断しても再開できるが、`fasterq-dump` はやり直しになる
+- `pigz` があれば自動で使う(`gzip` より大幅に速い)
+- sra-tools: `conda install -c bioconda sra-tools` または `brew install sratoolkit`
+
+サンプル(SRS)やスタディ(SRP/PRJNA)から run を展開するには:
+
+```bash
+bash manuscript/analysis/sra_urls.sh SRS22584167        # 配下の run 一覧とサイズ
+bash manuscript/analysis/sra_urls.sh --md5 SRR27922569  # md5sum -c 用のチェックリスト
+```
